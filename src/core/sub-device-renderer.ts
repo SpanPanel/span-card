@@ -23,7 +23,7 @@ interface RenderableSubDevice {
   power: SubDevicePower;
   chartsHTML: string;
   entHTML: string;
-  solarHTML: string;
+  detailHTML: string;
 }
 
 /** What the view drawing the tiles knows that the topology does not. */
@@ -73,14 +73,14 @@ export function buildSubDevicesHTML(topology: PanelTopology, hass: HomeAssistant
 
     const entHTML: string = buildSubEntityHTML(sub, hass, config, tileRenderedEntityIds(sub));
     const chartsHTML: string = buildSubDeviceChartsHTML(devId, sub, isBess, power.headlineEid, battLevelEid, battSoeEid);
-    // What a solar block adds -- its identity, its site-total row, or that an
+    // What a block adds -- a solar tile's identity, a site-total row, or that an
     // inverter's output is in the site total -- counts as something to draw, so
     // an inverter with no reading or chart still gets its tile.
-    const solarHTML: string = sub.solar ? buildSolarDetailHTML(sub.solar, power, hass) : "";
+    const detailHTML: string = buildTileDetailHTML(sub, power, hass);
 
-    if (!power.headlineEid && !chartsHTML && !entHTML && !solarHTML) continue;
+    if (!power.headlineEid && !chartsHTML && !entHTML && !detailHTML) continue;
 
-    renderable.push({ devId, sub, power, chartsHTML, entHTML, solarHTML });
+    renderable.push({ devId, sub, power, chartsHTML, entHTML, detailHTML });
   }
 
   if (renderable.length === 0) return "";
@@ -91,7 +91,7 @@ export function buildSubDevicesHTML(topology: PanelTopology, hass: HomeAssistant
   let evseIndex = 0;
 
   let subDevHTML = "";
-  for (const { devId, sub, power, chartsHTML, entHTML, solarHTML } of renderable) {
+  for (const { devId, sub, power, chartsHTML, entHTML, detailHTML } of renderable) {
     const label: string = tileLabel(sub);
     const caption = power.headlineIsSiteTotal ? `<span class="sub-power-caption">${escapeHtml(t("subdevice.site_total"))}</span>` : "";
     const headline = power.headlineEid ? `${caption}<span class="sub-power-value">${formatPowerHTML(stateWatts(hass, power.headlineEid))}</span>` : "";
@@ -125,7 +125,7 @@ export function buildSubDevicesHTML(topology: PanelTopology, hass: HomeAssistant
           ${gear}
         </div>
         ${chartsHTML}
-        ${solarHTML}
+        ${detailHTML}
         ${entHTML}
       </div>
     `;
@@ -142,6 +142,15 @@ function tileLabel(sub: SubDevice): string {
 }
 
 /**
+ * What a tile shows between its charts and its entity rows: a solar tile's
+ * detail, or the site-total row of any other tile whose power has one (the
+ * Battery card's).
+ */
+function buildTileDetailHTML(sub: SubDevice, power: SubDevicePower, hass: HomeAssistant): string {
+  return sub.solar ? buildSolarDetailHTML(sub.solar, power, hass) : buildSiteTotalRowHTML(power, hass);
+}
+
+/**
  * A solar tile's identity line, its site-total row and, for an inverter with
  * no individual reading, where its output is counted. The site total is a row
  * whenever the header shows an inverter's circuit, single-inverter sites
@@ -153,17 +162,26 @@ export function buildSolarDetailHTML(solar: SubDeviceSolar, power: SubDevicePowe
   // eBus connection/feeds-role SOLAR: a source known only by a circuit's role has no vendor or model to show.
   const identity: string = solar.identity === "role" ? "" : [solar.vendor, solar.model].filter((part): part is string => !!part).join(" · ");
   if (identity) html += `<div class="sub-identity">${escapeHtml(identity)}</div>`;
-  if (power.siteTotalEid) {
-    // Held hidden while the site total is unknown, so it never reads 0; the live update shows it once it reads.
-    const watts = stateWatts(hass, power.siteTotalEid);
-    html += `
+  html += buildSiteTotalRowHTML(power, hass);
+  if (solar.role === "inverter" && !power.headlineEid) html += `<div class="sub-note">${escapeHtml(t("subdevice.in_site_total"))}</div>`;
+  return html;
+}
+
+/**
+ * The site total as a row of its own, for a tile whose header shows the
+ * device's own reading: a solar tile's inverter circuit, or the battery's own
+ * meter. Nothing where the power has no site-total row, which includes a
+ * header that is the site total itself, captioned there instead.
+ */
+export function buildSiteTotalRowHTML(power: SubDevicePower, hass: HomeAssistant): string {
+  if (!power.siteTotalEid) return "";
+  // Held hidden while the site total is unknown, so it never reads 0; the live update shows it once it reads.
+  const watts = stateWatts(hass, power.siteTotalEid);
+  return `
       <div class="sub-entity"${watts === null ? " hidden" : ""}>
         <span class="sub-entity-name">${escapeHtml(t("subdevice.site_total"))}:</span>
         <span class="sub-site-total-value" data-site-total-eid="${escapeHtml(power.siteTotalEid)}">${formatPowerHTML(watts)}</span>
       </div>`;
-  }
-  if (solar.role === "inverter" && !power.headlineEid) html += `<div class="sub-note">${escapeHtml(t("subdevice.in_site_total"))}</div>`;
-  return html;
 }
 
 /**

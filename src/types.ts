@@ -161,11 +161,22 @@ export interface SubDeviceSolar {
   identity?: "role";
 }
 
+/**
+ * What the integration says about the Battery card's tile (`span_panel/panel_topology`),
+ * on that card's record alone: the panel's own battery flow, Battery Power, which
+ * is on the panel's device rather than the battery's. `null` where the
+ * integration resolves no such entity.
+ */
+export interface SubDeviceBattery {
+  site_power_entity_id: string | null;
+}
+
 export interface SubDevice {
   name?: string;
   type?: string;
   entities?: Record<string, SubDeviceEntityInfo>;
   solar?: SubDeviceSolar;
+  battery?: SubDeviceBattery;
 }
 
 export interface PanelEntities {
