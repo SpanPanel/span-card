@@ -507,7 +507,7 @@ export class SpanPanelCard extends LitElement {
   // ── Subscriptions ──────────────────────────────────────────────────────
 
   /**
-   * Subscribe to area changes, device renames and entry reloads, and watch the
+   * Subscribe to area changes, device renames, and entry reloads and renames, and watch the
    * panel status. Detaches first, so attaches never stack. Core refuses none of
    * these subscriptions to a logged-in user: the registry events are among those
    * it lets anyone subscribe to, and `config_entries/subscribe` takes no
@@ -533,13 +533,19 @@ export class SpanPanelCard extends LitElement {
         void this._topologyRefresh();
       }
     );
+    // The card's title names the panel by its entry's title where the user renamed the entry: a rename of it re-fetches.
     this._reloadSub = subscribeEntryReloads(
       this.hass,
       entry => entry.entry_id === this._configEntryId,
       () => {
         void this._onEntryReloaded();
       },
-      { initialIsReseed }
+      {
+        initialIsReseed,
+        onRetitled: () => {
+          void this._topologyRefresh();
+        },
+      }
     );
     this._syncRatingSubscription();
     this._watchPanelStatus();

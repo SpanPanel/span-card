@@ -26,6 +26,7 @@ function hassAnswering(topology: Partial<PanelTopology> & Record<string, unknown
       case "config/device_registry/list":
       case "config/area_registry/list":
       case "config/entity_registry/list":
+      case "config_entries/get":
         return [];
       default:
         throw new Error(`unexpected websocket call ${msg.type}`);

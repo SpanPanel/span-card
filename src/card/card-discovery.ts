@@ -7,8 +7,8 @@ import type { ConfigEntrySummary } from "../core/entry-reload.js";
 import { RetryManager } from "../core/retry-manager.js";
 import { isPositiveInteger, measuresOutsidePanel, positionRange } from "../helpers/layout.js";
 import { t } from "../i18n.js";
-import { fetchSpanEntryIds } from "../core/panel-devices.js";
-import { deviceName } from "../core/registry-types.js";
+import { fetchSpanEntryIds, fetchSpanEntryTitles } from "../core/panel-devices.js";
+import { deviceName, panelLabel } from "../core/registry-types.js";
 import type { DeviceRegistryEntry } from "../core/registry-types.js";
 import type { HomeAssistant, PanelTopology, DiscoveryResult, Circuit } from "../types.js";
 
@@ -25,14 +25,32 @@ export async function discoverTopology(hass: HomeAssistant, deviceId: string, re
   }
 
   const devicesMsg = { type: "config/device_registry/list" };
-  const devices = retry
-    ? await retry.callWS<DeviceRegistryEntry[]>(hass, devicesMsg, { errorId: "fetch:topology" })
-    : await hass.callWS<DeviceRegistryEntry[]>(devicesMsg);
+  const [devices, entryTitles] = await Promise.all([
+    retry ? retry.callWS<DeviceRegistryEntry[]>(hass, devicesMsg, { errorId: "fetch:topology" }) : hass.callWS<DeviceRegistryEntry[]>(devicesMsg),
+    fetchSpanEntryTitles(hass, retry),
+  ]);
 
+  labelPanel(topology, devices, entryTitles);
   labelCircuitsByDevice(topology.circuits, devices);
   await resolveAndAssignAreas(hass, topology);
 
   return { topology, panelSize };
+}
+
+/**
+ * Name the panel as the user named it (`panelLabel`), the title of its config
+ * entry included: the integration's `device_name` is its device's name alone.
+ * The panel's device is its current one, `panel_device_id`, which differs from
+ * the id asked for where the card holds one from before Home Assistant 2026.8.
+ * Where the device list does not hold it, the integration's name stands.
+ */
+function labelPanel(topology: PanelTopology, devices: DeviceRegistryEntry[], entryTitles: Map<string, string>): void {
+  const deviceId = topology.panel_device_id ?? topology.device_id;
+  const device = deviceId === undefined ? undefined : devices.find(d => d.id === deviceId);
+  if (!device) return;
+  const entryId = topology.config_entry_id ?? device.config_entry_id;
+  const label = panelLabel(device, entryId === undefined ? undefined : entryTitles.get(entryId));
+  if (label) topology.device_name = label;
 }
 
 /**

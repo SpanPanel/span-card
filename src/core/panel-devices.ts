@@ -1,33 +1,51 @@
 import { INTEGRATION_DOMAIN } from "../constants.js";
-import { isPanelDevice } from "./registry-types.js";
+import { isPanelDevice, panelLabel } from "./registry-types.js";
 import type { DeviceRegistryEntry } from "./registry-types.js";
-import type { HomeAssistant } from "../types.js";
+import type { HomeAssistant, PanelDevice } from "../types.js";
+import type { RetryManager } from "./retry-manager.js";
 
-/** A config entry as `config_entries/get` lists it; only the field read here. */
+/** A config entry as `config_entries/get` lists it; only the fields read here. */
 interface ConfigEntryListing {
   entry_id: string;
+  title: string;
 }
 
+/** The request that lists the integration's config entries. */
+const SPAN_ENTRIES_MSG = { type: "config_entries/get", domain: INTEGRATION_DOMAIN };
+
 /**
- * The ids of the integration's config entries, as `config_entries/get` lists
- * them. Any user may list config entries, and the request is refused only
- * where the connection is lost.
+ * The integration's config entries, as `config_entries/get` lists them: each
+ * entry's title by its id. Core registers the command for any logged-in user,
+ * administrator or not (`components/config/config_entries.py`, `config_entries_get`),
+ * so the request is refused only where the connection is lost. With `retry`,
+ * the request goes through it, as the rest of a discovery's requests do.
  */
+export async function fetchSpanEntryTitles(hass: HomeAssistant, retry?: RetryManager | null): Promise<Map<string, string>> {
+  const entries = retry
+    ? await retry.callWS<ConfigEntryListing[]>(hass, SPAN_ENTRIES_MSG, { errorId: "fetch:topology" })
+    : await hass.callWS<ConfigEntryListing[]>(SPAN_ENTRIES_MSG);
+  return new Map(entries.map(entry => [entry.entry_id, entry.title]));
+}
+
+/** The ids of the integration's config entries (`fetchSpanEntryTitles`). */
 export async function fetchSpanEntryIds(hass: HomeAssistant): Promise<Set<string>> {
-  const entries = await hass.callWS<ConfigEntryListing[]>({ type: "config_entries/get", domain: INTEGRATION_DOMAIN });
-  return new Set(entries.map(entry => entry.entry_id));
+  return new Set((await fetchSpanEntryTitles(hass)).keys());
 }
 
 /**
  * The SPAN panels Home Assistant holds, in the device registry's order: the
  * devices `isPanelDevice` takes for panels, judged against the integration's
- * own config entries (`fetchSpanEntryIds`). This answers for a user who is not
+ * own config entries, each labelled as the user named it (`panelLabel`), the
+ * title of the entry that owns it included. This answers for a user who is not
  * an administrator too. Neither request is retried: each is refused only where
  * the connection is lost.
  */
-export async function discoverPanelDevices(hass: HomeAssistant): Promise<DeviceRegistryEntry[]> {
-  const [devices, spanEntryIds] = await Promise.all([hass.callWS<DeviceRegistryEntry[]>({ type: "config/device_registry/list" }), fetchSpanEntryIds(hass)]);
-  return devices.filter(device => isPanelDevice(device, spanEntryIds));
+export async function discoverPanelDevices(hass: HomeAssistant): Promise<PanelDevice[]> {
+  const [devices, titles] = await Promise.all([hass.callWS<DeviceRegistryEntry[]>({ type: "config/device_registry/list" }), fetchSpanEntryTitles(hass)]);
+  const spanEntryIds = new Set(titles.keys());
+  return devices
+    .filter(device => isPanelDevice(device, spanEntryIds))
+    .map(device => ({ ...device, label: panelLabel(device, device.config_entry_id === undefined ? undefined : titles.get(device.config_entry_id)) }));
 }
 
 /**

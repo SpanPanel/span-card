@@ -83,17 +83,19 @@ export const HELPER_SENSOR: EntityDisplayEntry = { entity_id: "sensor.panel_ener
 /**
  * A Home Assistant whose registries hold these devices and entities, with no
  * states. Its backend answers the device registry list with the devices and
- * the integration's config entries with `spanEntries`, and nothing else.
+ * the integration's config entries with `spanEntries`, each titled as `titles`
+ * says and else with an empty title, and nothing else.
  */
 export function hassWithRegistries(
   devices: DeviceRegistryEntry[],
   entities: EntityDisplayEntry[] = [],
-  spanEntries: string[] = [SPAN_ENTRY, SECOND_SPAN_ENTRY]
+  spanEntries: string[] = [SPAN_ENTRY, SECOND_SPAN_ENTRY],
+  titles: Record<string, string> = {}
 ): HomeAssistant {
   const callWS = <T>(msg: Record<string, unknown>): Promise<T> => {
     if (msg.type === "config/device_registry/list") return Promise.resolve(structuredClone(devices) as T);
     if (msg.type === "config_entries/get" && msg.domain === "span_panel")
-      return Promise.resolve(spanEntries.map(entry_id => ({ entry_id, domain: "span_panel" })) as T);
+      return Promise.resolve(spanEntries.map(entry_id => ({ entry_id, domain: "span_panel", title: titles[entry_id] ?? "" })) as T);
     return Promise.reject(new Error(`unexpected ${String(msg.type)}`));
   };
   return {

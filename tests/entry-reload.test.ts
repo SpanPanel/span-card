@@ -10,8 +10,8 @@ import { ENTRY_RELOADS, FakeConnection, hassWith } from "./fake-connection.js";
  * any transition being reported.
  */
 
-function entry(entry_id: string, state: string, domain = "span_panel", disabled_by: string | null = null): ConfigEntrySummary {
-  return { entry_id, domain, state, disabled_by };
+function entry(entry_id: string, state: string, domain = "span_panel", disabled_by: string | null = null, title = "Span Panel"): ConfigEntrySummary {
+  return { entry_id, domain, state, disabled_by, title };
 }
 
 function batch(...entries: ConfigEntrySummary[]): unknown {
@@ -172,6 +172,54 @@ describe("subscribeEntryReloads", () => {
       connection.emit(ENTRY_RELOADS, batch(entry("entry-1", "loaded")));
 
       expect(onSeed).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // Renaming an entry changes its title and leaves it loaded: Core reports it as `updated`, and nothing reloads.
+  describe("an accepted entry's title", () => {
+    async function watch(connection: FakeConnection) {
+      const onRetitled = vi.fn();
+      await subscribeEntryReloads(
+        hassWith(connection),
+        e => e.domain === "span_panel",
+        () => {},
+        { initialIsReseed: false, onRetitled }
+      );
+      return onRetitled;
+    }
+
+    it("reports a change of title, and nothing for an update that keeps it", async () => {
+      const connection = new FakeConnection();
+      const onRetitled = await watch(connection);
+      connection.emit(ENTRY_RELOADS, batch(entry("entry-1", "loaded")));
+
+      connection.emit(ENTRY_RELOADS, change("updated", entry("entry-1", "loaded", "span_panel", null, "Workshop Panel")));
+      connection.emit(ENTRY_RELOADS, change("updated", entry("entry-1", "loaded", "span_panel", null, "Workshop Panel")));
+      connection.emit(ENTRY_RELOADS, change("updated", entry("entry-1", "not_loaded", "span_panel", null, "Workshop Panel")));
+
+      expect(onRetitled.mock.calls).toEqual([["entry-1"]]);
+    });
+
+    it("reports a title a re-seed brings changed, as one renamed while the connection was down, and none from the first batch", async () => {
+      const connection = new FakeConnection();
+      const onRetitled = await watch(connection);
+
+      connection.emit(ENTRY_RELOADS, batch(entry("entry-1", "loaded"), entry("entry-2", "loaded")));
+      expect(onRetitled).not.toHaveBeenCalled();
+      connection.emit(ENTRY_RELOADS, batch(entry("entry-1", "loaded"), entry("entry-2", "loaded", "span_panel", null, "Garage")));
+
+      expect(onRetitled.mock.calls).toEqual([["entry-2"]]);
+    });
+
+    it("reports nothing for an entry it does not accept, or one added after the first batch", async () => {
+      const connection = new FakeConnection();
+      const onRetitled = await watch(connection);
+      connection.emit(ENTRY_RELOADS, batch(entry("other-1", "loaded", "hue")));
+
+      connection.emit(ENTRY_RELOADS, change("updated", entry("other-1", "loaded", "hue", null, "Lights")));
+      connection.emit(ENTRY_RELOADS, change("added", entry("entry-3", "not_loaded", "span_panel", null, "New Panel")));
+
+      expect(onRetitled).not.toHaveBeenCalled();
     });
   });
 

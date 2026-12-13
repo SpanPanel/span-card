@@ -2,8 +2,7 @@ import { CHART_METRICS, DEFAULT_CHART_METRIC, INTEGRATION_DOMAIN } from "../cons
 import { discoverPanelDevices } from "../core/panel-devices.js";
 import { t } from "../i18n.js";
 import { subEntityGroups } from "./sub-entity-groups.js";
-import type { DeviceRegistryEntry } from "../core/registry-types.js";
-import type { HomeAssistant, CardConfig, PanelTopology, SubDevice, ChartMetricDef } from "../types.js";
+import type { HomeAssistant, CardConfig, PanelDevice, PanelTopology, SubDevice, ChartMetricDef } from "../types.js";
 
 interface PanelOption {
   device_id: string;
@@ -51,7 +50,7 @@ export class SpanPanelCardEditor extends HTMLElement {
   private async _discoverPanels(): Promise<void> {
     if (!this._hass) return;
     this._discovering = true;
-    let panels: DeviceRegistryEntry[];
+    let panels: PanelDevice[];
     try {
       panels = await discoverPanelDevices(this._hass);
     } catch (err) {
@@ -62,7 +61,7 @@ export class SpanPanelCardEditor extends HTMLElement {
     }
     this._panels = panels.map(d => {
       const serial = (d.identifiers ?? []).find(p => p[0] === INTEGRATION_DOMAIN)?.[1] ?? "";
-      const name = d.name_by_user ?? d.name ?? t("editor.panel_label");
+      const name = d.label || t("editor.panel_label");
       return { device_id: d.id, label: `${name} (${serial})` };
     });
     this._buildEditor();

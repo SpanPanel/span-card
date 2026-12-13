@@ -16,12 +16,14 @@ const mockDiscover = vi.mocked(discoverTopology);
 
 const hass = { states: {} } as unknown as HomeAssistant;
 
-function makePanel(id: string, name: string, entryId: string): PanelDevice {
+/** A panel as the dashboard lists it, labelled as `discoverPanelDevices` labels it: by its device's name unless `label` says otherwise. */
+function makePanel(id: string, name: string, entryId: string, label = name): PanelDevice {
   return {
     id,
     name,
     name_by_user: undefined,
     config_entry_id: entryId,
+    label,
   } as unknown as PanelDevice;
 }
 
@@ -111,6 +113,24 @@ describe("FavoritesController.build", () => {
 
     expect(result.entryIds.sort()).toEqual(["entry-1", "entry-2"].sort());
     expect(result.perPanelStats).toHaveLength(2);
+  });
+
+  it("prefixes names, and names each panel's stats, by the panel's label, its entry's title where the user renamed the entry", async () => {
+    const panel1 = makePanel("panel-1", "Span Panel", "entry-1", "Workshop Panel");
+    const panel2 = makePanel("panel-2", "Span Panel 2", "entry-2");
+    mockDiscover.mockImplementation((_hass, deviceId) => {
+      if (deviceId === "panel-1") return Promise.resolve({ topology: makeTopology({ "uuid-a": { name: "Garage" } }), panelSize: 32 });
+      return Promise.resolve({ topology: makeTopology({ "uuid-b": { name: "Kitchen" } }), panelSize: 32 });
+    });
+    const favorites = {
+      "panel-1": { circuits: ["uuid-a"], sub_devices: [] },
+      "panel-2": { circuits: ["uuid-b"], sub_devices: [] },
+    };
+
+    const result = await controller.build(hass, favorites, [panel1, panel2], store);
+
+    expect(result.topology.circuits[buildCompositeId("panel-1", "uuid-a")]!.name).toBe("Workshop Panel · Garage");
+    expect(result.perPanelStats.map(stats => stats.panelName)).toEqual(["Workshop Panel", "Span Panel 2"]);
   });
 
   it("panel missing from panels list → its favorites are dropped", async () => {

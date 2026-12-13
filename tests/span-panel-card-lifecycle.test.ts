@@ -435,3 +435,42 @@ describe("span-panel-card device renames", () => {
     expect(mockDiscover).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * The card's title names the panel as the user chose, the title of its config
+ * entry included. Renaming the entry changes its title and leaves it loaded,
+ * so `config_entries/subscribe` is the only word of it, and the card re-fetches
+ * on it as it does on a device rename.
+ */
+describe("span-panel-card entry renames", () => {
+  function entryChange(type: null | "updated", title: string): unknown {
+    return [{ type, entry: { entry_id: "entry-1", domain: "span_panel", state: "loaded", disabled_by: null, title } }];
+  }
+
+  it("re-titles a showing card when its panel's entry is renamed, with no reload", async () => {
+    const connection = new FakeConnection();
+    const card = await mount(connection);
+    connection.emit(ENTRY_RELOADS, entryChange(null, "Span Panel 2"));
+    await flush();
+    const fetched = mockDiscover.mock.calls.length;
+    mockDiscover.mockImplementation(async () => ({ topology: { ...topology(true), device_name: "Workshop Panel" }, panelSize: 32 }));
+
+    connection.emit(ENTRY_RELOADS, entryChange("updated", "Workshop Panel"));
+
+    await vi.waitFor(() => expect(card.shadowRoot!.querySelector(".panel-title")?.textContent).toBe("Workshop Panel"));
+    expect(mockDiscover).toHaveBeenCalledTimes(fetched + 1);
+  });
+
+  it("does not re-fetch for an update of the entry that keeps its title", async () => {
+    const connection = new FakeConnection();
+    await mount(connection);
+    connection.emit(ENTRY_RELOADS, entryChange(null, "Span Panel 2"));
+    await flush();
+    const fetched = mockDiscover.mock.calls.length;
+
+    connection.emit(ENTRY_RELOADS, entryChange("updated", "Span Panel 2"));
+    await flush();
+
+    expect(mockDiscover).toHaveBeenCalledTimes(fetched);
+  });
+});

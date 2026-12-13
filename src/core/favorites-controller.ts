@@ -96,8 +96,8 @@ export class FavoritesController {
       const configEntryId = panel.config_entry_id ?? null;
       if (configEntryId) entryIds.add(configEntryId);
 
-      const panelLabel = panel.name_by_user ?? panel.name ?? topology.device_name ?? "";
-      perPanelStats.push({ panelDeviceId, panelName: panelLabel, topology });
+      const panelName = panel.label || topology.device_name || "";
+      perPanelStats.push({ panelDeviceId, panelName, topology });
       const entry = favorites[panelDeviceId];
       const favoriteCircuitUuids = entry?.circuits ?? [];
       const favoriteSubDeviceIds = entry?.sub_devices ?? [];
@@ -106,7 +106,7 @@ export class FavoritesController {
         const circuit = topology.circuits?.[uuid];
         if (!circuit) continue;
         const compositeId = buildCompositeId(panelDeviceId, uuid);
-        const name = includePanelPrefix && panelLabel ? `${panelLabel} \u00b7 ${circuit.name}` : circuit.name;
+        const name = includePanelPrefix && panelName ? `${panelName} \u00b7 ${circuit.name}` : circuit.name;
         // A group key is one panel's circuit id, so it is made composite as the circuit's own is: two panels'
         // groups then never draw as one, and the group's ratings, which the integration computes, come along.
         const groupKey = circuit.shared_meter_group;
@@ -130,7 +130,7 @@ export class FavoritesController {
         const sub = topology.sub_devices?.[subDevId];
         if (!sub) continue;
         const compositeId = buildCompositeId(panelDeviceId, subDevId);
-        const name = includePanelPrefix && panelLabel && sub.name ? `${panelLabel} \u00b7 ${sub.name}` : (sub.name ?? subDevId);
+        const name = includePanelPrefix && panelName && sub.name ? `${panelName} \u00b7 ${sub.name}` : (sub.name ?? subDevId);
         mergedSubDevices[compositeId] = { ...sub, name };
         refs[compositeId] = {
           panelDeviceId,

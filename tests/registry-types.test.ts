@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { deviceName, isPanelDevice, owningPanelDevice, sharesOwner } from "../src/core/registry-types.js";
+import { deviceName, isPanelDevice, owningPanelDevice, panelLabel, sharesOwner } from "../src/core/registry-types.js";
 import type { DeviceRegistryEntry } from "../src/core/registry-types.js";
 import {
   BATTERY_DEVICE,
@@ -183,5 +183,33 @@ describe("deviceName", () => {
   it("is empty for a device with no name", () => {
     expect(deviceName({ id: "d", name: null, name_by_user: null })).toBe("");
     expect(deviceName({ id: "d" })).toBe("");
+  });
+});
+
+// A panel's name is what the user chose for it. Renaming the panel's config
+// entry, which Home Assistant offers on the integration's page, changes the
+// entry's title and leaves the device's name as the integration registered it.
+describe("panelLabel", () => {
+  const DEVICE = { id: "d", name: "Span Panel 2", name_by_user: null };
+
+  it("is the entry's title where the user renamed the entry and not the device", () => {
+    expect(panelLabel(DEVICE, "Workshop Panel")).toBe("Workshop Panel");
+  });
+
+  it("is the user's rename of the device, whatever the entry's title", () => {
+    expect(panelLabel({ ...DEVICE, name_by_user: "Garage Panel" }, "Workshop Panel")).toBe("Garage Panel");
+  });
+
+  it("is the device's name where the entry has no title, or none is known", () => {
+    expect(panelLabel(DEVICE, "")).toBe("Span Panel 2");
+    expect(panelLabel(DEVICE, undefined)).toBe("Span Panel 2");
+  });
+
+  it("passes over names that are only space, and drops the space around one", () => {
+    expect(panelLabel({ ...DEVICE, name_by_user: "  " }, " Workshop Panel ")).toBe("Workshop Panel");
+  });
+
+  it("is empty for a device and an entry with no name at all", () => {
+    expect(panelLabel({ id: "d", name: null }, undefined)).toBe("");
   });
 });

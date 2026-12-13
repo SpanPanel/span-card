@@ -11,13 +11,16 @@ import { HELPER_ENTRY, PANEL, PANEL_TWIN, SECOND_PANEL, SECOND_SPAN_ENTRY, SPAN_
 const OLD_ID = "panel-before-2026-8";
 const CURRENT_ID = "panel-now";
 
-function hassAnswering(topology: Partial<PanelTopology>, devices: object[]): HomeAssistant {
-  const callWS = vi.fn(async (msg: { type: string }) => {
+function hassAnswering(topology: Partial<PanelTopology>, devices: object[], entries: object[] = []): HomeAssistant {
+  const callWS = vi.fn(async (msg: { type: string; domain?: string }) => {
     switch (msg.type) {
       case "span_panel/panel_topology":
         return { circuits: {}, panel_size: 32, ...topology };
       case "config/device_registry/list":
         return devices;
+      case "config_entries/get":
+        if (msg.domain !== "span_panel") throw new Error(`unexpected domain ${String(msg.domain)}`);
+        return entries;
       case "config/area_registry/list":
       case "config/entity_registry/list":
         return [];
@@ -90,6 +93,43 @@ describe("topology path labels a circuit by its device when the record carries d
 
       expect(await labelOf({ ...feed, device_id: "device-ev-1" }, [charger, device])).toBe("Garage Charger");
     });
+  });
+});
+
+// The view's title names the panel as the user chose: their rename of the
+// panel's device, else the title of its config entry, which renaming the entry
+// changes while the device keeps the integration's name. The integration's
+// `device_name` is the device's name and knows nothing of the entry's title.
+describe("topology path names the panel as the user named it", () => {
+  const ENTRY = { entry_id: "entry-1", domain: "span_panel", title: "Workshop Panel" };
+
+  function panelDevice(name_by_user: string | null, id = CURRENT_ID): object {
+    return { id, name: "Span Panel 2", name_by_user, config_entry_id: "entry-1", parent_device_id: null, via_device_id: null };
+  }
+
+  async function titleOf(topology: Partial<PanelTopology>, devices: object[], entries: object[] = [ENTRY]): Promise<string | undefined> {
+    const { topology: discovered } = await discoverTopology(hassAnswering({ device_name: "Span Panel 2", ...topology }, devices, entries), CURRENT_ID);
+    return discovered.device_name;
+  }
+
+  it("takes the title of the panel's entry where the user renamed the entry and not the device", async () => {
+    expect(await titleOf({ device_id: CURRENT_ID }, [panelDevice(null)])).toBe("Workshop Panel");
+  });
+
+  it("takes the user's rename of the panel's device, whatever the entry's title", async () => {
+    expect(await titleOf({ device_id: CURRENT_ID }, [panelDevice("Garage Panel")])).toBe("Garage Panel");
+  });
+
+  it("finds the panel's current device where the card holds an id from before Home Assistant 2026.8", async () => {
+    expect(await titleOf({ device_id: OLD_ID, panel_device_id: CURRENT_ID }, [panelDevice(null)])).toBe("Workshop Panel");
+  });
+
+  it("takes the device's name where the entry has no title", async () => {
+    expect(await titleOf({ device_id: CURRENT_ID }, [panelDevice(null)], [{ ...ENTRY, title: "" }])).toBe("Span Panel 2");
+  });
+
+  it("keeps the integration's name where the device list does not hold the panel's device", async () => {
+    expect(await titleOf({ device_id: CURRENT_ID }, [])).toBe("Span Panel 2");
   });
 });
 

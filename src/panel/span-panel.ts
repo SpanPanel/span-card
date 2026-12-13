@@ -504,7 +504,7 @@ export class SpanPanelElement extends LitElement {
           <div class="main-title">
             <span class="panel-selector">
               <select id="panel-select" @change=${this._onPanelChange}>
-                ${this._panels.map(p => html` <option value=${p.id} ?selected=${p.id === this._selectedPanelId}>${p.name_by_user || p.name || p.id}</option> `)}
+                ${this._panels.map(p => html` <option value=${p.id} ?selected=${p.id === this._selectedPanelId}>${p.label || p.id}</option> `)}
               </select>
             </span>
             <div class="panel-tabs" @click=${this._onTabClick}>${unsafeHTML(buildTabBarHTML(this._buildTabList(), this._activeTab, "text"))}</div>
@@ -716,8 +716,32 @@ export class SpanPanelElement extends LitElement {
       this.hass,
       entry => entry.domain === INTEGRATION_DOMAIN,
       entryId => this._onEntryLoaded(entryId),
-      { initialIsReseed: false, onStatus: (entryId, load) => this._onEntryStatus(entryId, load) }
+      {
+        initialIsReseed: false,
+        onStatus: (entryId, load) => this._onEntryStatus(entryId, load),
+        onRetitled: entryId => {
+          void this._onEntryRetitled(entryId);
+        },
+      }
     );
+  }
+
+  /**
+   * Config entry `entryId` was renamed, which reloads nothing. The dashboard
+   * names each panel by its entry's title where the user did not rename the
+   * panel's device (`panelLabel`): the panel list is listed again first, as the
+   * Favorites view names its panels from it, and then each shown panel of the
+   * entry is checked for a change of structure, which its label is part of.
+   */
+  private async _onEntryRetitled(entryId: string): Promise<void> {
+    try {
+      await this._panelsRefresh();
+    } finally {
+      for (const panel of this._panels) {
+        if (panel.config_entry_id === entryId) this._renamedPanelIds.add(panel.id);
+      }
+      if (this._renamedPanelIds.size > 0) await this._renameRefresh();
+    }
   }
 
   /**
@@ -1065,16 +1089,9 @@ export class SpanPanelElement extends LitElement {
     const prevById = new Map(prevPanels.map(p => [p.id, p]));
     const newIds = new Set(realPanels.map(p => p.id));
     const idsChanged = prevById.size !== newIds.size || [...prevById.keys()].some(id => !newIds.has(id));
-    // Also detect renames so the dropdown reflects user-facing panel
-    // renames without requiring a reload. We compare both ``name`` and
-    // ``name_by_user`` because HA surfaces either depending on setup.
-    const namesChanged =
-      !idsChanged &&
-      realPanels.some(next => {
-        const prev = prevById.get(next.id);
-        if (!prev) return false;
-        return prev.name !== next.name || prev.name_by_user !== next.name_by_user;
-      });
+    // A rename of a panel's device or of its entry changes its label, which the
+    // dropdown shows without a reload.
+    const namesChanged = !idsChanged && realPanels.some(next => prevById.get(next.id)?.label !== next.label);
     if (!idsChanged && !namesChanged) return;
 
     this._panels = this._buildPanelList(realPanels, this._favorites);
@@ -1180,6 +1197,7 @@ export class SpanPanelElement extends LitElement {
       id: FAVORITES_PANEL_ID,
       name: t("panel.favorites"),
       model: "__favorites__",
+      label: t("panel.favorites"),
     };
     return [favoritesEntry, ...realPanels];
   }
@@ -1744,7 +1762,7 @@ export class SpanPanelElement extends LitElement {
       if (!this.isConnected) return;
       if (this._favoritesMonitoring !== stack) return;
       const panel = panelsByEntry.get(entryId);
-      const name = panel?.name_by_user ?? panel?.name ?? entryId;
+      const name = panel?.label || entryId;
       const block = stack.blocks.get(entryId) ?? this._newFavoritesMonitoringBlock();
       stack.blocks.set(entryId, block);
       if (block.heading.textContent !== name) block.heading.textContent = name;

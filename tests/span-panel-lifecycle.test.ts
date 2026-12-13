@@ -58,8 +58,13 @@ function helperCopy(n: number): DeviceRegistryEntry {
   return { ...device(n), id: `panel-twin-${n}`, config_entry_id: `helper-entry-${n}` };
 }
 
+/** The title of each of the integration's config entries a test gives one; any other has an empty title. */
+let entryTitles: Record<string, string> = {};
+
 /** The integration's config entries, which `config_entries/get` lists for its domain: one for each panel the tests use. */
-const SPAN_ENTRIES = [1, 2, 3, 4].map(n => ({ entry_id: `entry-${n}`, domain: "span_panel" }));
+function spanEntries(): { entry_id: string; domain: string; title: string }[] {
+  return [1, 2, 3, 4].map(n => ({ entry_id: `entry-${n}`, domain: "span_panel", title: entryTitles[`entry-${n}`] ?? "" }));
+}
 
 function statusOf(deviceId: string): string {
   return `binary_sensor.${deviceId.replace("-", "_")}_status`;
@@ -85,7 +90,7 @@ function hassFor(connection: FakeConnection): HomeAssistant {
         deviceListCalls += 1;
         return devices;
       }
-      if (msg.type === "config_entries/get" && msg.domain === "span_panel") return SPAN_ENTRIES;
+      if (msg.type === "config_entries/get" && msg.domain === "span_panel") return spanEntries();
       if (msg.type === "call_service" && msg.service === "get_favorites") return { response: { favorites } };
       if (msg.type === "call_service" && msg.service === "get_monitoring_status" && monitoring) return { response: monitoring };
       if (msg.type === "span_panel/adopted/list") return { devices: [] };
@@ -103,6 +108,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", new Storage());
   localStorage.clear();
   devices = [device(1)];
+  entryTitles = {};
   favorites = {};
   deviceListCalls = 0;
   monitoring = null;
@@ -134,7 +140,10 @@ async function mount(connection: FakeConnection, waitFor: () => void): Promise<P
 }
 
 function loaded(...ids: number[]): unknown {
-  return ids.map(n => ({ type: null, entry: { entry_id: `entry-${n}`, domain: "span_panel", state: "loaded" } }));
+  return ids.map(n => ({
+    type: null,
+    entry: { entry_id: `entry-${n}`, domain: "span_panel", state: "loaded", disabled_by: null, title: entryTitles[`entry-${n}`] ?? "" },
+  }));
 }
 
 describe("span-panel subscriptions", () => {
@@ -173,6 +182,50 @@ describe("span-panel subscriptions", () => {
     if (!select) throw new Error("no panel dropdown");
     return Array.from(select.options).map(option => option.value);
   }
+
+  /** The panel dropdown's labels, in its order. */
+  function panelLabels(panel: Panel): string[] {
+    const select = panel.shadowRoot?.querySelector<HTMLSelectElement>("#panel-select");
+    if (!select) throw new Error("no panel dropdown");
+    return Array.from(select.options).map(option => option.textContent?.trim() ?? "");
+  }
+
+  // Renaming a panel's config entry changes the entry's title and leaves the
+  // device's name as the integration registered it.
+  it("labels a panel by its entry's title where the user renamed the entry and not the device", async () => {
+    devices = [device(1), device(2)];
+    entryTitles = { "entry-1": "Workshop Panel" };
+    const connection = new FakeConnection();
+    const panel = await mount(connection, () => expect(watch).toHaveBeenCalledWith(statusOf("panel-1")));
+
+    expect(panelLabels(panel)).toEqual(["Workshop Panel", "Panel 2"]);
+  });
+
+  it("labels a panel whose device the user renamed by that name, whatever its entry's title", async () => {
+    devices = [{ ...device(1), name_by_user: "Garage Panel" }];
+    entryTitles = { "entry-1": "Workshop Panel" };
+    const connection = new FakeConnection();
+    const panel = await mount(connection, () => expect(watch).toHaveBeenCalledWith(statusOf("panel-1")));
+
+    expect(panelLabels(panel)).toEqual(["Garage Panel"]);
+  });
+
+  it("re-labels a panel when its entry is renamed, with no reload, and keeps it selected", async () => {
+    devices = [device(1), device(2)];
+    const connection = new FakeConnection();
+    const panel = await mount(connection, () => expect(watch).toHaveBeenCalledWith(statusOf("panel-1")));
+    connection.emit(ENTRY_RELOADS, [{ type: null, entry: { entry_id: "entry-1", domain: "span_panel", state: "loaded", disabled_by: null, title: "" } }]);
+    await flush();
+    expect(panelLabels(panel)).toEqual(["Panel 1", "Panel 2"]);
+
+    entryTitles = { "entry-1": "Workshop Panel" };
+    connection.emit(ENTRY_RELOADS, [
+      { type: "updated", entry: { entry_id: "entry-1", domain: "span_panel", state: "loaded", disabled_by: null, title: "Workshop Panel" } },
+    ]);
+
+    await vi.waitFor(() => expect(panelLabels(panel)).toEqual(["Workshop Panel", "Panel 2"]));
+    expect(panel.shadowRoot!.querySelector<HTMLSelectElement>("#panel-select")!.value).toBe("panel-1");
+  });
 
   it("the sidebar never selects a circuit device as the default panel", async () => {
     // The circuit devices sort ahead of their panel, where the default is taken from.
@@ -387,6 +440,20 @@ describe("span-panel subscriptions", () => {
     mockDiscover.mockImplementation(async () => kitchenTopology("CLOSED", "Cooking"));
 
     connection.emit(DEVICE_REGISTRY, deviceUpdate(KITCHEN_DEVICE, { name_by_user: null }));
+
+    await vi.waitFor(() => expect(rendered).toHaveBeenCalledTimes(2));
+  });
+
+  it("re-renders the view when its panel's entry is renamed, as its title changes", async () => {
+    const connection = new FakeConnection();
+    const rendered = await onActivityTab(connection);
+    const retitled = kitchenTopology("CLOSED");
+    retitled.topology.device_name = "Workshop Panel";
+    mockDiscover.mockImplementation(async () => retitled);
+
+    connection.emit(ENTRY_RELOADS, [
+      { type: "updated", entry: { entry_id: "entry-1", domain: "span_panel", state: "loaded", disabled_by: null, title: "Workshop Panel" } },
+    ]);
 
     await vi.waitFor(() => expect(rendered).toHaveBeenCalledTimes(2));
   });
