@@ -101,7 +101,13 @@ The card fills the section, and the section's width is set in its settings.
 Each solar inverter has a tile with its vendor and model, and the power and chart of the circuit that feeds it. The Solar tile is the first inverter's tile,
 with the site's total PV power in a **Site total** row beneath it; on a single-inverter site the two numbers are usually close. Where no single panel circuit
 feeds the Solar device's inverter, its headline is the site total, captioned **Site total**. An inverter that no panel circuit feeds shows its identity and that
-its output is included in the site total. The editor's Battery section now also offers Meter Power and Nameplate Capacity.
+its output is included in the site total.
+
+### Battery Tile
+
+The Battery tile shows the battery's own power, from its meter, with the panel's battery flow in a **Site total** row beneath it, as the Solar tile does. Where
+the battery reports no power of its own, its headline is the panel's battery flow, captioned **Site total**. The editor's Battery section offers the sensors the
+tile does not already show, such as Nameplate Capacity.
 
 ### Copying a Tandem's Ratings from the SPAN App
 

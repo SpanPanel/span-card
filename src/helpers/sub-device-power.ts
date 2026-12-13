@@ -6,9 +6,9 @@ import type { HomeAssistant, SubDevice } from "../types.js";
 export interface SubDevicePower {
   /** The reading the tile's header shows and its chart draws. */
   headlineEid: string | null;
-  /** Whether that reading is the site's total rather than one inverter's. */
+  /** Whether that reading is the site's total rather than the device's own. */
   headlineIsSiteTotal: boolean;
-  /** The site total, shown as its own row, when the headline is an inverter's circuit. */
+  /** The site total, shown as its own row, when the headline is the device's own reading. */
   siteTotalEid: string | null;
 }
 
@@ -18,18 +18,32 @@ export interface SubDevicePower {
  *
  * A solar tile's power is what the integration's `solar` block says: the
  * feeding circuit's reading, or the site total where the Solar device
- * describes no single metered inverter. Without a block (another device type,
- * or an integration that predates it) the tile keeps today's lookup, which
- * takes the first power-like sensor in registry order.
+ * describes no single metered inverter. The Battery card's tile, which carries
+ * a `battery` block, heads with the battery's own meter and keeps the panel's
+ * battery flow as the site total, the same way. Without a block (another
+ * device type, a battery's own card, or an integration that predates the
+ * block) the tile keeps today's lookup, which takes the first power-like
+ * sensor in registry order.
  */
 export function resolveSubDevicePower(sub: SubDevice): SubDevicePower {
   const solar = sub.solar;
-  if (!solar) return { headlineEid: findSubDevicePowerEntity(sub), headlineIsSiteTotal: false, siteTotalEid: null };
-  if (solar.role === "inverter") return { headlineEid: solar.power_entity_id, headlineIsSiteTotal: false, siteTotalEid: null };
-  if (solar.power_entity_id) {
-    return { headlineEid: solar.power_entity_id, headlineIsSiteTotal: false, siteTotalEid: solar.site_power_entity_id };
+  if (solar) {
+    if (solar.role === "inverter") return { headlineEid: solar.power_entity_id, headlineIsSiteTotal: false, siteTotalEid: null };
+    return headlineWithSiteTotal(solar.power_entity_id, solar.site_power_entity_id);
   }
-  return { headlineEid: solar.site_power_entity_id, headlineIsSiteTotal: solar.site_power_entity_id !== null, siteTotalEid: null };
+  const battery = sub.battery;
+  if (battery) return headlineWithSiteTotal(findSubDevicePowerEntity(sub), battery.site_power_entity_id);
+  return { headlineEid: findSubDevicePowerEntity(sub), headlineIsSiteTotal: false, siteTotalEid: null };
+}
+
+/**
+ * A tile that describes part of a site flow: its own reading heads it, with the
+ * site total as a row; with no reading of its own, the site total heads it,
+ * captioned as such.
+ */
+function headlineWithSiteTotal(ownEid: string | null, siteTotalEid: string | null): SubDevicePower {
+  if (ownEid) return { headlineEid: ownEid, headlineIsSiteTotal: false, siteTotalEid };
+  return { headlineEid: siteTotalEid, headlineIsSiteTotal: siteTotalEid !== null, siteTotalEid: null };
 }
 
 /**
