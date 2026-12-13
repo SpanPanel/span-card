@@ -55,15 +55,16 @@ export async function discoverTopology(
  * entry included: the integration's `device_name` is its device's name alone.
  * The panel's device is its current one, `panel_device_id`, which differs from
  * the id asked for where the card holds one from before Home Assistant 2026.8.
- * Where the device list does not hold it, the integration's name stands.
+ * Where the device list does not hold it, the integration's name stands. The
+ * integration never leaves a panel's device without a name, so the label is
+ * never blank.
  */
 function labelPanel(topology: PanelTopology, devices: DeviceRegistryEntry[], entryTitles: Map<string, string>): void {
   const deviceId = topology.panel_device_id ?? topology.device_id;
   const device = deviceId === undefined ? undefined : devices.find(d => d.id === deviceId);
   if (!device) return;
   const entryId = topology.config_entry_id ?? device.config_entry_id;
-  const label = panelLabel(device, entryId === undefined ? undefined : entryTitles.get(entryId));
-  if (label) topology.device_name = label;
+  topology.device_name = panelLabel(device, entryId === undefined ? undefined : entryTitles.get(entryId));
 }
 
 /**

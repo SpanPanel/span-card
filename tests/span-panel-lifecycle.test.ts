@@ -497,6 +497,21 @@ describe("span-panel subscriptions", () => {
     expect(warn.mock.calls.flat().join(" ")).not.toContain("topology refresh failed");
   });
 
+  it("warns of a check refused for any reason the entry's load does not end, and keeps the view", async () => {
+    const connection = new FakeConnection();
+    const rendered = await onActivityTab(connection);
+    const warn = vi.spyOn(console, "warn");
+    mockDiscover.mockRejectedValueOnce({ code: "unknown_error", message: "Unknown error" });
+
+    connection.emit(ENTRY_RELOADS, [
+      { type: "updated", entry: { entry_id: "entry-1", domain: "span_panel", state: "loaded", disabled_by: null, title: "Workshop Panel" } },
+    ]);
+
+    await vi.waitFor(() => expect(warn.mock.calls.flat().join(" ")).toContain("topology refresh failed"));
+    await flush();
+    expect(rendered).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the view alone for a device change that is no rename of a device it shows", async () => {
     const connection = new FakeConnection();
     const rendered = await onActivityTab(connection);

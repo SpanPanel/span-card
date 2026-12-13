@@ -485,6 +485,20 @@ describe("span-panel-card entry renames", () => {
     expect(warn.mock.calls.flat().join(" ")).not.toContain("topology refresh failed");
   });
 
+  it("warns of a re-fetch refused for any reason the entry's load does not end, and keeps the card", async () => {
+    const connection = new FakeConnection();
+    const card = await mount(connection);
+    connection.emit(ENTRY_RELOADS, entryChange(null, "Span Panel 2"));
+    await flush();
+    const warn = vi.spyOn(console, "warn");
+    mockDiscover.mockRejectedValueOnce({ code: "unknown_error", message: "Unknown error" });
+
+    connection.emit(ENTRY_RELOADS, entryChange("updated", "Workshop Panel"));
+
+    await vi.waitFor(() => expect(warn.mock.calls.flat().join(" ")).toContain("topology refresh failed"));
+    expect(card.shadowRoot!.querySelector(".panel-title")).not.toBeNull();
+  });
+
   it("leaves a rename of an entry that has not loaded to the entry's load, which re-fetches", async () => {
     const connection = new FakeConnection();
     await mount(connection);
