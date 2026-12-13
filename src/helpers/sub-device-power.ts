@@ -19,11 +19,11 @@ export interface SubDevicePower {
  * A solar tile's power is what the integration's `solar` block says: the
  * feeding circuit's reading, or the site total where the Solar device
  * describes no single metered inverter. The Battery card's tile, which carries
- * a `battery` block, heads with the battery's own meter and keeps the panel's
- * battery flow as the site total, the same way. Without a block (another
- * device type, a battery's own card, or an integration that predates the
- * block) the tile keeps today's lookup, which takes the first power-like
- * sensor in registry order.
+ * a `battery` block, heads the same way with the battery's own reading the
+ * block names, and keeps the panel's battery flow as the site total. Without a
+ * block (another device type, a battery's own card, or an integration that
+ * predates the block) the tile keeps today's lookup, which takes the first
+ * power-like sensor in registry order.
  */
 export function resolveSubDevicePower(sub: SubDevice): SubDevicePower {
   const solar = sub.solar;
@@ -32,7 +32,11 @@ export function resolveSubDevicePower(sub: SubDevice): SubDevicePower {
     return headlineWithSiteTotal(solar.power_entity_id, solar.site_power_entity_id);
   }
   const battery = sub.battery;
-  if (battery) return headlineWithSiteTotal(findSubDevicePowerEntity(sub), battery.site_power_entity_id);
+  if (battery) {
+    // An integration that predates `power_entity_id` leaves the battery's own reading to the lookup.
+    const ownEid = battery.power_entity_id === undefined ? findSubDevicePowerEntity(sub) : battery.power_entity_id;
+    return headlineWithSiteTotal(ownEid, battery.site_power_entity_id);
+  }
   return { headlineEid: findSubDevicePowerEntity(sub), headlineIsSiteTotal: false, siteTotalEid: null };
 }
 

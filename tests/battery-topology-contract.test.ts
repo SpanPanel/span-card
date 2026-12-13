@@ -198,3 +198,28 @@ describe("the Battery card from an integration that predates the battery block",
     expect(editorOptions(sub)).not.toContain(SITE_TOTAL);
   });
 });
+
+describe("the Battery card's battery block naming the battery's own reading", () => {
+  /** The block with `power_entity_id`, on a device that still lists Battery Power first, so only the block decides. */
+  function namedCard(powerEid: string | null, withMeter: boolean): SubDevice {
+    return { ...batteryCard({ power_entity_id: powerEid, site_power_entity_id: SITE_TOTAL }, withMeter), entities: batteryEntities(withMeter, true) };
+  }
+
+  it("heads the tile with the named reading and keeps the battery flow as the site total row", () => {
+    const sub = namedCard(METER, true);
+    const el = tile(sub);
+
+    expect(el.querySelector(".sub-power-caption")).toBeNull();
+    expect(el.querySelector(".sub-power-value")?.innerHTML).toBe(formatPowerHTML(-1800));
+    expect(el.querySelector(`[data-site-total-eid="${SITE_TOTAL}"]`)?.innerHTML).toBe(formatPowerHTML(-2400));
+    expect(collectSubDeviceEntityIds(topologyOf(sub))[0]).toEqual({ entityId: METER, key: `sub_${DEV}_power`, devId: DEV });
+  });
+
+  it("heads the tile with the battery flow, captioned, and shows it once, where the block names no reading", () => {
+    const el = tile(namedCard(null, false));
+
+    expect(text(el, ".sub-power-caption")).toBe("Site total");
+    expect(el.querySelector(".sub-power-value")?.innerHTML).toBe(formatPowerHTML(-2400));
+    expect(el.querySelector("[data-site-total-eid]")).toBeNull();
+  });
+});
