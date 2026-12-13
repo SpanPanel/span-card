@@ -56,37 +56,6 @@ describe("resolveSubDevicePower", () => {
   });
 });
 
-/**
- * The Battery card as the integration lists it once Battery Power is on the panel's device: everything but Battery Power,
- * with a block naming the meter as the battery's own reading where it has one.
- */
-function batteryCard(siteTotalEid: string | null, withMeter: boolean): SubDevice {
-  const entities = Object.fromEntries(Object.entries(REALISTIC_BESS.entities!).filter(([eid]) => eid !== BATTERY_POWER && (withMeter || eid !== METER_POWER)));
-  return { ...REALISTIC_BESS, entities, battery: { power_entity_id: withMeter ? METER_POWER : null, site_power_entity_id: siteTotalEid } };
-}
-
-describe("resolveSubDevicePower, the Battery card's battery block", () => {
-  it("heads the tile with the battery's own meter and keeps the panel's battery flow as the site total", () => {
-    const sub = batteryCard(BATTERY_POWER, true);
-    expect(resolveSubDevicePower(sub)).toEqual({ headlineEid: METER_POWER, headlineIsSiteTotal: false, siteTotalEid: BATTERY_POWER });
-  });
-
-  it("heads the tile with the panel's battery flow, as the site total, where the battery has no meter", () => {
-    const sub = batteryCard(BATTERY_POWER, false);
-    expect(resolveSubDevicePower(sub)).toEqual({ headlineEid: BATTERY_POWER, headlineIsSiteTotal: true, siteTotalEid: null });
-  });
-
-  it("keeps the battery's meter with no site total where the integration resolves no battery flow", () => {
-    const sub = batteryCard(null, true);
-    expect(resolveSubDevicePower(sub)).toEqual({ headlineEid: METER_POWER, headlineIsSiteTotal: false, siteTotalEid: null });
-  });
-
-  it("has no power where there is neither a meter nor a battery flow", () => {
-    const sub = batteryCard(null, false);
-    expect(resolveSubDevicePower(sub)).toEqual({ headlineEid: null, headlineIsSiteTotal: false, siteTotalEid: null });
-  });
-});
-
 describe("tileRenderedEntityIds", () => {
   it("is the headline and the site total for a site tile", () => {
     const sub = pv(solar({ role: "site", power_entity_id: CIRCUIT, site_power_entity_id: SITE_TOTAL }));
@@ -103,46 +72,63 @@ describe("tileRenderedEntityIds", () => {
   });
 });
 
-/** The Battery card with every entity listed, Battery Power first in registry order, so a name or suffix lookup would take it. */
-function batteryCardListingAll(block: SubDeviceBattery, withMeter: boolean): SubDevice {
+const POWER_FLOW = "sensor.span_panel_battery_power_flow";
+
+/**
+ * The Battery card as the integration lists it: Battery Power stays on the
+ * card, first in registry order, and Meter Power is there where the battery
+ * values its meter. The block names the battery's own reading -- Meter Power,
+ * else a Battery Power read from the circuit that feeds it, else null -- and
+ * Battery Power Flow, the panel's battery total on the panel's device, as the
+ * site total.
+ */
+function batteryCard(block: SubDeviceBattery, withMeter: boolean): SubDevice {
   const entities = Object.fromEntries(Object.entries(REALISTIC_BESS.entities!).filter(([eid]) => withMeter || eid !== METER_POWER));
   return { ...REALISTIC_BESS, entities, battery: block };
 }
 
-describe("resolveSubDevicePower, the battery block's own reading", () => {
-  it("heads the tile with the reading the block names, whatever the registry order", () => {
-    const sub = batteryCardListingAll({ power_entity_id: METER_POWER, site_power_entity_id: BATTERY_POWER }, true);
-    expect(resolveSubDevicePower(sub)).toEqual({ headlineEid: METER_POWER, headlineIsSiteTotal: false, siteTotalEid: BATTERY_POWER });
+const METERED: SubDeviceBattery = { power_entity_id: METER_POWER, site_power_entity_id: POWER_FLOW };
+const FED: SubDeviceBattery = { power_entity_id: BATTERY_POWER, site_power_entity_id: POWER_FLOW };
+const NEITHER: SubDeviceBattery = { power_entity_id: null, site_power_entity_id: POWER_FLOW };
+
+describe("resolveSubDevicePower, the Battery card's battery block", () => {
+  it("heads the tile with the meter the block names, not the Battery Power listed first, and keeps Battery Power Flow as the site total", () => {
+    expect(resolveSubDevicePower(batteryCard(METERED, true))).toEqual({ headlineEid: METER_POWER, headlineIsSiteTotal: false, siteTotalEid: POWER_FLOW });
   });
 
-  it("heads the tile with the site total, captioned and not repeated as a row, where the block names no reading of the battery's own", () => {
-    const sub = batteryCardListingAll({ power_entity_id: null, site_power_entity_id: BATTERY_POWER }, false);
-    expect(resolveSubDevicePower(sub)).toEqual({ headlineEid: BATTERY_POWER, headlineIsSiteTotal: true, siteTotalEid: null });
+  it("heads the tile with a fed battery's Battery Power where the block names it", () => {
+    expect(resolveSubDevicePower(batteryCard(FED, false))).toEqual({ headlineEid: BATTERY_POWER, headlineIsSiteTotal: false, siteTotalEid: POWER_FLOW });
   });
 
-  it("takes no power sensor from the device's entities where the block names none", () => {
-    const sub = batteryCardListingAll({ power_entity_id: null, site_power_entity_id: BATTERY_POWER }, true);
-    expect(resolveSubDevicePower(sub)).toEqual({ headlineEid: BATTERY_POWER, headlineIsSiteTotal: true, siteTotalEid: null });
-  });
-});
-
-describe("tileRenderedEntityIds, the battery block's own reading", () => {
-  it("is the named reading, the site total, SoC and SoE", () => {
-    const drawn = tileRenderedEntityIds(batteryCardListingAll({ power_entity_id: METER_POWER, site_power_entity_id: BATTERY_POWER }, true));
-    expect(drawn).toEqual(new Set([METER_POWER, BATTERY_POWER, BATTERY_LEVEL, BATTERY_SOE]));
+  it("heads the tile with Battery Power Flow, captioned and not repeated as a row, where the block names no reading of the battery's own", () => {
+    expect(resolveSubDevicePower(batteryCard(NEITHER, false))).toEqual({ headlineEid: POWER_FLOW, headlineIsSiteTotal: true, siteTotalEid: null });
   });
 
-  it("leaves a meter the block does not name to be offered as a row", () => {
-    const drawn = tileRenderedEntityIds(batteryCardListingAll({ power_entity_id: null, site_power_entity_id: BATTERY_POWER }, true));
-    expect(drawn).toEqual(new Set([BATTERY_POWER, BATTERY_LEVEL, BATTERY_SOE]));
+  it("takes no power sensor from the card's entities where the block names none, a meter on the card included", () => {
+    expect(resolveSubDevicePower(batteryCard(NEITHER, true))).toEqual({ headlineEid: POWER_FLOW, headlineIsSiteTotal: true, siteTotalEid: null });
+  });
+
+  it("keeps the battery's own reading with no site total where the integration resolves no Battery Power Flow", () => {
+    const sub = batteryCard({ power_entity_id: METER_POWER, site_power_entity_id: null }, true);
+    expect(resolveSubDevicePower(sub)).toEqual({ headlineEid: METER_POWER, headlineIsSiteTotal: false, siteTotalEid: null });
+  });
+
+  it("has no power where the block names neither", () => {
+    const sub = batteryCard({ power_entity_id: null, site_power_entity_id: null }, false);
+    expect(resolveSubDevicePower(sub)).toEqual({ headlineEid: null, headlineIsSiteTotal: false, siteTotalEid: null });
   });
 });
 
 describe("tileRenderedEntityIds, the Battery card's battery block", () => {
-  it("is the battery's meter, the site total, SoC and SoE, which the tile draws", () => {
-    const drawn = tileRenderedEntityIds(batteryCard(BATTERY_POWER, true));
-    expect(drawn).toEqual(new Set([METER_POWER, BATTERY_POWER, BATTERY_LEVEL, BATTERY_SOE]));
+  it("is the named reading, Battery Power Flow, SoC and SoE, leaving the card's Battery Power and Nameplate Capacity to be offered", () => {
+    const drawn = tileRenderedEntityIds(batteryCard(METERED, true));
+    expect(drawn).toEqual(new Set([METER_POWER, POWER_FLOW, BATTERY_LEVEL, BATTERY_SOE]));
+    expect(drawn.has(BATTERY_POWER)).toBe(false);
     expect(drawn.has(BATTERY_CAPACITY)).toBe(false);
+  });
+
+  it("leaves a meter and a Battery Power the block does not name to be offered as rows", () => {
+    expect(tileRenderedEntityIds(batteryCard(NEITHER, true))).toEqual(new Set([POWER_FLOW, BATTERY_LEVEL, BATTERY_SOE]));
   });
 });
 
@@ -156,9 +142,9 @@ describe("subDeviceCharts", () => {
     expect(subDeviceCharts(pv(solar({ vendor: "SolarEdge" })))).toEqual([]);
   });
 
-  it("charts the Battery card's own meter where it has one, else the panel's battery flow", () => {
-    expect(subDeviceCharts(batteryCard(BATTERY_POWER, true))[0]).toEqual({ role: "power", entityId: METER_POWER });
-    expect(subDeviceCharts(batteryCard(BATTERY_POWER, false))[0]).toEqual({ role: "power", entityId: BATTERY_POWER });
+  it("charts the Battery card's own reading where the block names one, else Battery Power Flow", () => {
+    expect(subDeviceCharts(batteryCard(METERED, true))[0]).toEqual({ role: "power", entityId: METER_POWER });
+    expect(subDeviceCharts(batteryCard(NEITHER, false))[0]).toEqual({ role: "power", entityId: POWER_FLOW });
   });
 
   it("is a battery's power, SoC and SoE charts", () => {
