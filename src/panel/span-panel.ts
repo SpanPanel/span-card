@@ -18,7 +18,8 @@ import { buildTabBarHTML } from "../core/tab-bar-renderer.js";
 import { subscribeAreaUpdates } from "../core/area-resolver.js";
 import { DEVICE_REGISTRY_UPDATED, renamedDeviceId, topologyNamesDevice } from "../core/device-rename.js";
 import { subscribeEntryReloads } from "../core/entry-reload.js";
-import { discoverPanelDevices } from "../core/panel-devices.js";
+import { discoverPanelDevices, sharedEntryTitles } from "../core/panel-devices.js";
+import type { EntryTitlesSource } from "../core/panel-devices.js";
 import { canHearRatingChanges, mergeCircuitIds, subscribePackageRatingChanges } from "../core/rating-events.js";
 import { controlNoteHTML, favoritesPanelAccess, viewControlAccess } from "../core/control-access.js";
 import { canEditMonitoring } from "../core/monitoring-access.js";
@@ -206,7 +207,9 @@ export class SpanPanelElement extends LitElement {
     // A view that re-rendered meanwhile drew its labels from a topology at least as new.
     const panelIds = [...this._renamedPanelIds].filter(panelId => this._renderedTopologies.has(panelId));
     this._renamedPanelIds.clear();
-    await Promise.all(panelIds.map(panelId => this._renderIfRestructured(panelId)));
+    // The panels' discoveries name each panel from the one list of entry titles.
+    const entryTitles = sharedEntryTitles(this.hass);
+    await Promise.all(panelIds.map(panelId => this._renderIfRestructured(panelId, undefined, entryTitles)));
   });
   /**
    * True when a tab re-render was requested while any sidebar (favorites
@@ -719,28 +722,34 @@ export class SpanPanelElement extends LitElement {
       {
         initialIsReseed: false,
         onStatus: (entryId, load) => this._onEntryStatus(entryId, load),
-        onRetitled: entryId => {
-          void this._onEntryRetitled(entryId);
+        onRetitled: (entryId, load) => {
+          void this._onEntryRetitled(entryId, load);
         },
       }
     );
   }
 
   /**
-   * Config entry `entryId` was renamed, which reloads nothing. The dashboard
+   * Config entry `entryId` was renamed, and stands at `load`. The dashboard
    * names each panel by its entry's title where the user did not rename the
    * panel's device (`panelLabel`): the panel list is listed again first, as the
    * Favorites view names its panels from it, and then each shown panel of the
    * entry is checked for a change of structure, which its label is part of.
+   * Core's update reloads nothing itself, but this integration reloads the
+   * entry on a rename by the user. An entry that has not loaded is its load's
+   * to answer (`_onEntryLoaded`), and a check that meets the entry unloading is
+   * refused until it loads, which the load answers too (`_renderIfRestructured`).
    */
-  private async _onEntryRetitled(entryId: string): Promise<void> {
+  private async _onEntryRetitled(entryId: string, load: EntryLoad): Promise<void> {
     try {
       await this._panelsRefresh();
     } finally {
-      for (const panel of this._panels) {
-        if (panel.config_entry_id === entryId) this._renamedPanelIds.add(panel.id);
+      if (load === "loaded") {
+        for (const panel of this._panels) {
+          if (panel.config_entry_id === entryId) this._renamedPanelIds.add(panel.id);
+        }
+        if (this._renamedPanelIds.size > 0) await this._renameRefresh();
       }
-      if (this._renamedPanelIds.size > 0) await this._renameRefresh();
     }
   }
 
@@ -987,9 +996,17 @@ export class SpanPanelElement extends LitElement {
    * across a Home Assistant restart, among them, change nothing, and a re-render reloads
    * history and re-locks the switches. A breaker or priority change is not
    * structure. A view that rendered no topology for the panel re-renders; a
-   * failed fetch keeps the view and is only logged.
+   * failed fetch keeps the view and is only logged. A fetch refused until the
+   * panel's entry loads, as one that meets the entry unloading for a reload is,
+   * keeps the view too, and logs nothing: the load checks the panel again
+   * (`_onEntryLoaded`). `entryTitles` is the entry titles' source the checks of
+   * one refresh share (`discoverTopology`).
    */
-  private async _renderIfRestructured(panelId: string, onTopology?: (topology: PanelTopology) => Promise<void>): Promise<void> {
+  private async _renderIfRestructured(
+    panelId: string,
+    onTopology?: (topology: PanelTopology) => Promise<void>,
+    entryTitles?: EntryTitlesSource
+  ): Promise<void> {
     const rendered = this._renderedTopologies.get(panelId);
     if (!rendered) {
       this._requestTabRender();
@@ -997,9 +1014,9 @@ export class SpanPanelElement extends LitElement {
     }
     let topology: PanelTopology;
     try {
-      ({ topology } = await discoverTopology(this.hass, panelId, null));
+      ({ topology } = await discoverTopology(this.hass, panelId, null, entryTitles));
     } catch (err) {
-      console.warn("SPAN Panel: topology refresh failed; keeping the current view:", errorText(err));
+      if (!isRefusedUntilEntryLoads(err)) console.warn("SPAN Panel: topology refresh failed; keeping the current view:", errorText(err));
       return;
     }
     // The view re-rendered meanwhile, from a topology at least as new.

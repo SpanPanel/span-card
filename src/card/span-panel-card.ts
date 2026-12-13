@@ -479,7 +479,9 @@ export class SpanPanelCard extends LitElement {
     try {
       result = await discoverTopology(this.hass, this._deviceId, null);
     } catch (err) {
-      console.warn("SPAN Panel: topology refresh failed; keeping the current topology:", errorText(err));
+      // Refused until the panel's entry loads, as a refresh that meets the entry
+      // unloading for a reload is: the load re-fetches (`_onEntryReloaded`).
+      if (!isRefusedUntilEntryLoads(err)) console.warn("SPAN Panel: topology refresh failed; keeping the current topology:", errorText(err));
       return;
     }
     // A setConfig to another panel, or a detach, while this awaited: the result
@@ -533,7 +535,8 @@ export class SpanPanelCard extends LitElement {
         void this._topologyRefresh();
       }
     );
-    // The card's title names the panel by its entry's title where the user renamed the entry: a rename of it re-fetches.
+    // The card's title names the panel by its entry's title where the user did not rename the panel's device: a rename of
+    // the entry re-fetches. One that has not loaded is its load's to answer, which re-fetches (`_onEntryReloaded`).
     this._reloadSub = subscribeEntryReloads(
       this.hass,
       entry => entry.entry_id === this._configEntryId,
@@ -542,8 +545,8 @@ export class SpanPanelCard extends LitElement {
       },
       {
         initialIsReseed,
-        onRetitled: () => {
-          void this._topologyRefresh();
+        onRetitled: (_entryId, load) => {
+          if (load === "loaded") void this._topologyRefresh();
         },
       }
     );

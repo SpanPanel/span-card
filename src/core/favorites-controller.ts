@@ -1,6 +1,7 @@
 // src/core/favorites-controller.ts
 import { discoverTopology } from "../card/card-discovery.js";
 import { isRefusedUntilEntryLoads } from "./entry-load.js";
+import { sharedEntryTitles } from "./panel-devices.js";
 import { RetryManager } from "./retry-manager.js";
 import { controlAccess } from "./control-access.js";
 import type { ErrorStore } from "./error-store.js";
@@ -54,6 +55,8 @@ export class FavoritesController {
     for (const p of panels) panelsById.set(p.id, p);
 
     const retry = new RetryManager(errorStore, { passThrough: isRefusedUntilEntryLoads });
+    // Every panel's discovery names its panel from the one list of entry titles.
+    const entryTitles = sharedEntryTitles(hass, retry);
 
     const fetches: Promise<{
       panelDeviceId: string;
@@ -69,7 +72,7 @@ export class FavoritesController {
       fetches.push(
         (async () => {
           try {
-            const result = await discoverTopology(hass, panelDeviceId, retry);
+            const result = await discoverTopology(hass, panelDeviceId, retry, entryTitles);
             return { panelDeviceId, panel, topology: result.topology, pending: false };
           } catch (err) {
             if (isRefusedUntilEntryLoads(err)) return { panelDeviceId, panel, topology: null, pending: true };

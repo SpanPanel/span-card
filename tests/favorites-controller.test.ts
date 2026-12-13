@@ -133,6 +133,26 @@ describe("FavoritesController.build", () => {
     expect(result.perPanelStats.map(stats => stats.panelName)).toEqual(["Workshop Panel", "Span Panel 2"]);
   });
 
+  it("hands every panel's discovery one source of entry titles, which lists them once", async () => {
+    const callWS = vi.fn(async () => [{ entry_id: "entry-1", domain: "span_panel", title: "Workshop Panel" }]);
+    const listing = { ...hass, callWS } as unknown as HomeAssistant;
+    mockDiscover.mockImplementation(async (_hass, _deviceId, _retry, entryTitles) => {
+      await entryTitles?.();
+      return { topology: makeTopology({ "uuid-a": { name: "Garage" }, "uuid-b": { name: "Kitchen" } }), panelSize: 32 };
+    });
+    const favorites = {
+      "panel-1": { circuits: ["uuid-a"], sub_devices: [] },
+      "panel-2": { circuits: ["uuid-b"], sub_devices: [] },
+    };
+
+    await controller.build(listing, favorites, [makePanel("panel-1", "Span Panel", "entry-1"), makePanel("panel-2", "Span Panel 2", "entry-2")], store);
+
+    expect(mockDiscover).toHaveBeenCalledTimes(2);
+    expect(mockDiscover.mock.calls[0]![3]).toBe(mockDiscover.mock.calls[1]![3]);
+    expect(callWS).toHaveBeenCalledTimes(1);
+    expect(callWS).toHaveBeenCalledWith({ type: "config_entries/get", domain: "span_panel" });
+  });
+
   it("panel missing from panels list → its favorites are dropped", async () => {
     const panel = makePanel("panel-1", "Home Panel", "entry-1");
     // "panel-2" is NOT in the panels array
@@ -150,7 +170,7 @@ describe("FavoritesController.build", () => {
     expect(Object.keys(result.topology.circuits)).toHaveLength(1);
     expect(result.topology.circuits[buildCompositeId("panel-1", "uuid-a")]).toBeDefined();
     expect(mockDiscover).toHaveBeenCalledTimes(1);
-    expect(mockDiscover).toHaveBeenCalledWith(hass, "panel-1", expect.any(RetryManager));
+    expect(mockDiscover).toHaveBeenCalledWith(hass, "panel-1", expect.any(RetryManager), expect.any(Function));
   });
 
   it("discoverTopology rejection for one panel → that panel dropped, others still merge", async () => {

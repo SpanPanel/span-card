@@ -27,6 +27,24 @@ export async function fetchSpanEntryTitles(hass: HomeAssistant, retry?: RetryMan
   return new Map(entries.map(entry => [entry.entry_id, entry.title]));
 }
 
+/**
+ * The integration's entry titles for the discoveries that share it
+ * (`sharedEntryTitles`), fetched at the first ask and answered from that one
+ * fetch after.
+ */
+export type EntryTitlesSource = () => Promise<Map<string, string>>;
+
+/**
+ * One fetch of the integration's entry titles (`fetchSpanEntryTitles`), made
+ * when it is first asked for, for every discovery of one build or refresh that
+ * is handed it: a Favorites build's, or a check of several shown panels', which
+ * would otherwise each ask for the same list.
+ */
+export function sharedEntryTitles(hass: HomeAssistant, retry?: RetryManager | null): EntryTitlesSource {
+  let titles: Promise<Map<string, string>> | null = null;
+  return () => (titles ??= fetchSpanEntryTitles(hass, retry));
+}
+
 /** The ids of the integration's config entries (`fetchSpanEntryTitles`). */
 export async function fetchSpanEntryIds(hass: HomeAssistant): Promise<Set<string>> {
   return new Set((await fetchSpanEntryTitles(hass)).keys());

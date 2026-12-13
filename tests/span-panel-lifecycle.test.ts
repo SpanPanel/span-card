@@ -473,6 +473,30 @@ describe("span-panel subscriptions", () => {
     await vi.waitFor(() => expect(rendered).toHaveBeenCalledTimes(2));
   });
 
+  // SPAN Panel reloads its entry on a rename by the user, and the check the
+  // rename prompts can meet the entry unloading; the reload's load checks again.
+  it("re-renders the view once the reload a rename makes is done, logging nothing for a check that met the unload", async () => {
+    const connection = new FakeConnection();
+    const rendered = await onActivityTab(connection);
+    const warn = vi.spyOn(console, "warn");
+    const retitled = kitchenTopology("CLOSED");
+    retitled.topology.device_name = "Workshop Panel";
+    mockDiscover.mockRejectedValueOnce({ code: "not_loaded", message: "SPAN Panel integration is not loaded" });
+    mockDiscover.mockImplementation(async () => retitled);
+    const change = (state: string) => [
+      { type: "updated", entry: { entry_id: "entry-1", domain: "span_panel", state, disabled_by: null, title: "Workshop Panel" } },
+    ];
+
+    connection.emit(ENTRY_RELOADS, change("loaded"));
+    await flush();
+    expect(rendered).toHaveBeenCalledTimes(1);
+    connection.emit(ENTRY_RELOADS, change("not_loaded"));
+    connection.emit(ENTRY_RELOADS, change("loaded"));
+
+    await vi.waitFor(() => expect(rendered).toHaveBeenCalledTimes(2));
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("topology refresh failed");
+  });
+
   it("leaves the view alone for a device change that is no rename of a device it shows", async () => {
     const connection = new FakeConnection();
     const rendered = await onActivityTab(connection);
@@ -676,7 +700,8 @@ describe("span-panel subscriptions", () => {
       await flush();
 
       expect(build).toHaveBeenCalledTimes(1);
-      expect(mockDiscover).toHaveBeenLastCalledWith(expect.anything(), "panel-1", null);
+      // A check of one panel fetches the entry titles itself.
+      expect(mockDiscover).toHaveBeenLastCalledWith(expect.anything(), "panel-1", null, undefined);
     });
 
     it("checks only the panel whose device was renamed", async () => {

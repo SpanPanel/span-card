@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { Circuit, HomeAssistant, PanelTopology } from "../src/types.js";
 import { discoverTopology, subscribePanelEntryLoads } from "../src/card/card-discovery.js";
+import { sharedEntryTitles } from "../src/core/panel-devices.js";
 import { ENTRY_RELOADS, FakeConnection, hassWith } from "./fake-connection.js";
 import { HELPER_ENTRY, PANEL, PANEL_TWIN, SECOND_PANEL, SECOND_SPAN_ENTRY, SPAN_ENTRY } from "./hass-registries.js";
 
@@ -130,6 +131,17 @@ describe("topology path names the panel as the user named it", () => {
 
   it("keeps the integration's name where the device list does not hold the panel's device", async () => {
     expect(await titleOf({ device_id: CURRENT_ID }, [])).toBe("Span Panel 2");
+  });
+
+  it("lists the entry titles once for the discoveries handed one source of them", async () => {
+    const hass = hassAnswering({ device_name: "Span Panel 2", device_id: CURRENT_ID }, [panelDevice(null)], [ENTRY]);
+    const entryTitles = sharedEntryTitles(hass);
+
+    const first = await discoverTopology(hass, CURRENT_ID, null, entryTitles);
+    const second = await discoverTopology(hass, CURRENT_ID, null, entryTitles);
+
+    expect([first.topology.device_name, second.topology.device_name]).toEqual(["Workshop Panel", "Workshop Panel"]);
+    expect(vi.mocked(hass.callWS).mock.calls.filter(([msg]) => (msg as { type: string }).type === "config_entries/get")).toHaveLength(1);
   });
 });
 

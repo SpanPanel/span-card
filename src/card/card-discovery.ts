@@ -7,14 +7,27 @@ import type { ConfigEntrySummary } from "../core/entry-reload.js";
 import { RetryManager } from "../core/retry-manager.js";
 import { isPositiveInteger, measuresOutsidePanel, positionRange } from "../helpers/layout.js";
 import { t } from "../i18n.js";
-import { fetchSpanEntryIds, fetchSpanEntryTitles } from "../core/panel-devices.js";
+import { fetchSpanEntryIds, sharedEntryTitles } from "../core/panel-devices.js";
+import type { EntryTitlesSource } from "../core/panel-devices.js";
 import { deviceName, panelLabel } from "../core/registry-types.js";
 import type { DeviceRegistryEntry } from "../core/registry-types.js";
 import type { HomeAssistant, PanelTopology, DiscoveryResult, Circuit } from "../types.js";
 
 // ── Primary discovery via custom WebSocket API ───────────────────────────────
 
-export async function discoverTopology(hass: HomeAssistant, deviceId: string, retry?: RetryManager | null): Promise<DiscoveryResult> {
+/**
+ * Panel `deviceId`'s topology, with the panel and each circuit labelled as Home
+ * Assistant names them (`labelPanel`, `labelCircuitsByDevice`) and each circuit
+ * in its area. `entryTitles` is where the integration's entry titles come from:
+ * a caller discovering several panels at once hands each the one source, so the
+ * titles are fetched once; by default this discovery fetches them itself.
+ */
+export async function discoverTopology(
+  hass: HomeAssistant,
+  deviceId: string,
+  retry?: RetryManager | null,
+  entryTitles: EntryTitlesSource = sharedEntryTitles(hass, retry)
+): Promise<DiscoveryResult> {
   const topologyMsg = { type: `${INTEGRATION_DOMAIN}/panel_topology`, device_id: deviceId };
   const topology = retry ? await retry.callWS<PanelTopology>(hass, topologyMsg, { errorId: "fetch:topology" }) : await hass.callWS<PanelTopology>(topologyMsg);
 
@@ -25,12 +38,12 @@ export async function discoverTopology(hass: HomeAssistant, deviceId: string, re
   }
 
   const devicesMsg = { type: "config/device_registry/list" };
-  const [devices, entryTitles] = await Promise.all([
+  const [devices, titles] = await Promise.all([
     retry ? retry.callWS<DeviceRegistryEntry[]>(hass, devicesMsg, { errorId: "fetch:topology" }) : hass.callWS<DeviceRegistryEntry[]>(devicesMsg),
-    fetchSpanEntryTitles(hass, retry),
+    entryTitles(),
   ]);
 
-  labelPanel(topology, devices, entryTitles);
+  labelPanel(topology, devices, titles);
   labelCircuitsByDevice(topology.circuits, devices);
   await resolveAndAssignAreas(hass, topology);
 

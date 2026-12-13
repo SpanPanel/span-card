@@ -175,7 +175,8 @@ describe("subscribeEntryReloads", () => {
     });
   });
 
-  // Renaming an entry changes its title and leaves it loaded: Core reports it as `updated`, and nothing reloads.
+  // Renaming an entry changes its title: Core reports it as an `updated` change while the entry is still loaded. Core's update
+  // reloads nothing itself; an integration may, as SPAN Panel does for a rename by the user, with changes of its own after.
   describe("an accepted entry's title", () => {
     async function watch(connection: FakeConnection) {
       const onRetitled = vi.fn();
@@ -197,7 +198,17 @@ describe("subscribeEntryReloads", () => {
       connection.emit(ENTRY_RELOADS, change("updated", entry("entry-1", "loaded", "span_panel", null, "Workshop Panel")));
       connection.emit(ENTRY_RELOADS, change("updated", entry("entry-1", "not_loaded", "span_panel", null, "Workshop Panel")));
 
-      expect(onRetitled.mock.calls).toEqual([["entry-1"]]);
+      expect(onRetitled.mock.calls).toEqual([["entry-1", "loaded"]]);
+    });
+
+    it("reports where the entry stands as its title changes", async () => {
+      const connection = new FakeConnection();
+      const onRetitled = await watch(connection);
+      connection.emit(ENTRY_RELOADS, batch(entry("entry-1", "setup_in_progress")));
+
+      connection.emit(ENTRY_RELOADS, change("updated", entry("entry-1", "setup_in_progress", "span_panel", null, "Workshop Panel")));
+
+      expect(onRetitled.mock.calls).toEqual([["entry-1", "loading"]]);
     });
 
     it("reports a title a re-seed brings changed, as one renamed while the connection was down, and none from the first batch", async () => {
@@ -208,7 +219,7 @@ describe("subscribeEntryReloads", () => {
       expect(onRetitled).not.toHaveBeenCalled();
       connection.emit(ENTRY_RELOADS, batch(entry("entry-1", "loaded"), entry("entry-2", "loaded", "span_panel", null, "Garage")));
 
-      expect(onRetitled.mock.calls).toEqual([["entry-2"]]);
+      expect(onRetitled.mock.calls).toEqual([["entry-2", "loaded"]]);
     });
 
     it("reports nothing for an entry it does not accept, or one added after the first batch", async () => {

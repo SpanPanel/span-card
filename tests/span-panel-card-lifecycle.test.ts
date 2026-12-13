@@ -443,9 +443,12 @@ describe("span-panel-card device renames", () => {
  * on it as it does on a device rename.
  */
 describe("span-panel-card entry renames", () => {
-  function entryChange(type: null | "updated", title: string): unknown {
-    return [{ type, entry: { entry_id: "entry-1", domain: "span_panel", state: "loaded", disabled_by: null, title } }];
+  function entryChange(type: null | "updated", title: string, state = "loaded"): unknown {
+    return [{ type, entry: { entry_id: "entry-1", domain: "span_panel", state, disabled_by: null, title } }];
   }
+
+  /** What the integration answers `panel_topology` with while the panel's entry is not loaded. */
+  const NOT_LOADED = { code: "not_loaded", message: "SPAN Panel integration is not loaded" };
 
   it("re-titles a showing card when its panel's entry is renamed, with no reload", async () => {
     const connection = new FakeConnection();
@@ -459,6 +462,43 @@ describe("span-panel-card entry renames", () => {
 
     await vi.waitFor(() => expect(card.shadowRoot!.querySelector(".panel-title")?.textContent).toBe("Workshop Panel"));
     expect(mockDiscover).toHaveBeenCalledTimes(fetched + 1);
+  });
+
+  // SPAN Panel reloads its entry on a rename by the user. Core reports the new
+  // title while the entry is still loaded, so the re-fetch it prompts can meet
+  // the entry unloading; the reload's load re-fetches.
+  it("re-titles a showing card once the reload a rename makes is done, logging nothing for a re-fetch that met the unload", async () => {
+    const connection = new FakeConnection();
+    const card = await mount(connection);
+    connection.emit(ENTRY_RELOADS, entryChange(null, "Span Panel 2"));
+    await flush();
+    const warn = vi.spyOn(console, "warn");
+    mockDiscover.mockRejectedValueOnce(NOT_LOADED);
+    mockDiscover.mockImplementation(async () => ({ topology: { ...topology(true), device_name: "Workshop Panel" }, panelSize: 32 }));
+
+    connection.emit(ENTRY_RELOADS, entryChange("updated", "Workshop Panel"));
+    await flush();
+    connection.emit(ENTRY_RELOADS, entryChange("updated", "Workshop Panel", "not_loaded"));
+    connection.emit(ENTRY_RELOADS, entryChange("updated", "Workshop Panel", "loaded"));
+
+    await vi.waitFor(() => expect(card.shadowRoot!.querySelector(".panel-title")?.textContent).toBe("Workshop Panel"));
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("topology refresh failed");
+  });
+
+  it("leaves a rename of an entry that has not loaded to the entry's load, which re-fetches", async () => {
+    const connection = new FakeConnection();
+    await mount(connection);
+    connection.emit(ENTRY_RELOADS, entryChange(null, "Span Panel 2"));
+    connection.emit(ENTRY_RELOADS, entryChange("updated", "Span Panel 2", "setup_in_progress"));
+    await flush();
+    const fetched = mockDiscover.mock.calls.length;
+
+    connection.emit(ENTRY_RELOADS, entryChange("updated", "Workshop Panel", "setup_in_progress"));
+    await flush();
+    expect(mockDiscover).toHaveBeenCalledTimes(fetched);
+
+    connection.emit(ENTRY_RELOADS, entryChange("updated", "Workshop Panel", "loaded"));
+    await vi.waitFor(() => expect(mockDiscover).toHaveBeenCalledTimes(fetched + 1));
   });
 
   it("does not re-fetch for an update of the entry that keeps its title", async () => {

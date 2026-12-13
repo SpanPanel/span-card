@@ -9,7 +9,7 @@ export interface ConfigEntrySummary {
   state: string;
   /** Who disabled the entry, `user` being the one disabler Core 2026.11 has; null where it is enabled. */
   disabled_by: string | null;
-  /** The entry's name, which the user changes by renaming the entry. */
+  /** The entry's name, which a rename of the entry changes. */
   title: string;
 }
 
@@ -38,11 +38,14 @@ const LOADED = "loaded";
  * change reports an accepted entry moving into `loaded` from any other state; one
  * that stays `loaded`, such as a title change, does not.
  *
- * `onRetitled`, where given, hears an accepted entry whose title changed: on an
- * `updated` change, which is how Core reports a rename of the entry and which
- * reloads nothing, or on a re-seed, as for one renamed while the connection was
- * down. The first batch only seeds the titles, and an entry added after it is
- * heard only once its title changes.
+ * `onRetitled`, where given, hears an accepted entry whose title changed, with
+ * where the entry then stands (`entryLoadOf`): on an `updated` change, which is
+ * how Core reports a rename of the entry, or on a re-seed, as for one renamed
+ * while the connection was down. The first batch only seeds the titles, and an
+ * entry added after it is heard only once its title changes. Core's update
+ * reloads nothing itself; an integration may, as SPAN Panel does for a rename
+ * by the user, and the change then arrives while the entry is still loaded,
+ * ahead of the reload's own changes.
  *
  * `onStatus`, where given, hears where each accepted entry stands
  * (`entryLoadOf`): for each entry of the first batch, and again as that
@@ -64,7 +67,7 @@ export async function subscribeEntryReloads(
     initialIsReseed: boolean;
     onStatus?: (entryId: string, load: EntryLoad | null) => void;
     onSeed?: () => void;
-    onRetitled?: (entryId: string) => void;
+    onRetitled?: (entryId: string, load: EntryLoad) => void;
   }
 ): Promise<() => Promise<void>> {
   const states = new Map<string, string>();
@@ -85,7 +88,7 @@ export async function subscribeEntryReloads(
     const heard = titles.has(entry.entry_id);
     const previous = titles.get(entry.entry_id);
     titles.set(entry.entry_id, entry.title);
-    if (heard && previous !== entry.title) onRetitled?.(entry.entry_id);
+    if (heard && previous !== entry.title) onRetitled?.(entry.entry_id, entryLoadOf(entry));
   };
   // Called only for an entry reported before: Core sends each subscription its batch of the current entries before any change.
   const forget = (entryId: string): void => {
