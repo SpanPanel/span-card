@@ -32,11 +32,7 @@ export function resolveSubDevicePower(sub: SubDevice): SubDevicePower {
     return headlineWithSiteTotal(solar.power_entity_id, solar.site_power_entity_id);
   }
   const battery = sub.battery;
-  if (battery) {
-    // An integration that predates `power_entity_id` leaves the battery's own reading to the lookup.
-    const ownEid = battery.power_entity_id === undefined ? findSubDevicePowerEntity(sub) : battery.power_entity_id;
-    return headlineWithSiteTotal(ownEid, battery.site_power_entity_id);
-  }
+  if (battery) return headlineWithSiteTotal(battery.power_entity_id, battery.site_power_entity_id);
   return { headlineEid: findSubDevicePowerEntity(sub), headlineIsSiteTotal: false, siteTotalEid: null };
 }
 

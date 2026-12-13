@@ -170,10 +170,10 @@ export interface SubDeviceBattery {
   /**
    * The battery's own reading: its Meter Power, or a Battery Power read from
    * the circuit that feeds it. `null` where the device has no reading of its
-   * own. Absent from an integration that predates the field.
+   * own.
    */
-  power_entity_id?: string | null;
-  /** The panel's own battery flow, Battery Power, which is on the panel's device rather than the battery's. */
+  power_entity_id: string | null;
+  /** Battery Power Flow, the panel's battery total, which is on the panel's device rather than the battery's. */
   site_power_entity_id: string | null;
 }
 

@@ -14,11 +14,12 @@ import type { CardConfig, HomeAssistant, PanelTopology, SubDevice, SubDeviceBatt
  * The entity lists follow the Battery card of the integration's
  * `main32_r202639` capture (and of `main32_r202639-battery-unvalued`, which
  * publishes no battery meter), with an illustrative serial `example-40t-001`
- * and in the sorted order the handler prints. Battery Power, the panel's own
- * battery flow, is on the panel's device, so it is not among the card's
- * entities: the `battery` block names it instead, as the Solar card's `solar`
- * block names PV Power. An integration that predates the block lists Battery
- * Power on the card and sends no block.
+ * and in the sorted order the handler prints. The `battery` block names the
+ * battery's own reading and the panel's battery total, which is on the panel's
+ * device rather than the card, as the Solar card's `solar` block names PV Power
+ * Flow; where a block is sent, the tile takes both from it and never from the
+ * card's entity list. A released integration sends no block and lists Battery
+ * Power on the card, which is then the tile's headline.
  */
 
 const SERIAL = "example-40t-001";
@@ -65,9 +66,10 @@ function batteryEntities(withMeter: boolean, withBatteryPower: boolean): Record<
   return entities;
 }
 
-function batteryCard(block: SubDeviceBattery | undefined, withMeter: boolean): SubDevice {
-  const sub: SubDevice = { name: "Span Panel Battery", type: "bess", entities: batteryEntities(withMeter, block === undefined) };
-  if (block) sub.battery = block;
+/** The Battery card with a block naming the meter as the battery's own reading where it has one; `undefined` sends no block, as a released integration does. */
+function batteryCard(siteTotalEid: string | null | undefined, withMeter: boolean): SubDevice {
+  const sub: SubDevice = { name: "Span Panel Battery", type: "bess", entities: batteryEntities(withMeter, siteTotalEid === undefined) };
+  if (siteTotalEid !== undefined) sub.battery = { power_entity_id: withMeter ? METER : null, site_power_entity_id: siteTotalEid };
   return sub;
 }
 
@@ -96,7 +98,7 @@ function editorOptions(sub: SubDevice): string[] {
 }
 
 describe("the Battery card's battery block, with the battery's own meter", () => {
-  const sub = batteryCard({ site_power_entity_id: SITE_TOTAL }, true);
+  const sub = batteryCard(SITE_TOTAL, true);
 
   it("heads the tile with the meter and shows the panel's battery flow as the site total row", () => {
     const el = tile(sub);
@@ -147,7 +149,7 @@ describe("the Battery card's battery block, with the battery's own meter", () =>
 });
 
 describe("the Battery card's battery block, with no battery meter", () => {
-  const sub = batteryCard({ site_power_entity_id: SITE_TOTAL }, false);
+  const sub = batteryCard(SITE_TOTAL, false);
 
   it("heads the tile with the panel's battery flow, captioned as the site total, and no row", () => {
     const el = tile(sub);
@@ -164,7 +166,7 @@ describe("the Battery card's battery block, with no battery meter", () => {
 
 describe("the Battery card's battery block, naming no entity", () => {
   it("heads the tile with the meter and has no site total row", () => {
-    const el = tile(batteryCard({ site_power_entity_id: null }, true));
+    const el = tile(batteryCard(null, true));
 
     expect(el.querySelector(".sub-power-caption")).toBeNull();
     expect(el.querySelector(".sub-power-value")?.innerHTML).toBe(formatPowerHTML(-1800));
@@ -172,7 +174,7 @@ describe("the Battery card's battery block, naming no entity", () => {
   });
 
   it("with no meter either, keeps the tile for its SoC and SoE charts, with no power headline or chart", () => {
-    const sub = batteryCard({ site_power_entity_id: null }, false);
+    const sub = batteryCard(null, false);
     const el = tile(sub);
 
     expect(el.querySelector(".sub-power-value")).toBeNull();
@@ -202,7 +204,8 @@ describe("the Battery card from an integration that predates the battery block",
 describe("the Battery card's battery block naming the battery's own reading", () => {
   /** The block with `power_entity_id`, on a device that still lists Battery Power first, so only the block decides. */
   function namedCard(powerEid: string | null, withMeter: boolean): SubDevice {
-    return { ...batteryCard({ power_entity_id: powerEid, site_power_entity_id: SITE_TOTAL }, withMeter), entities: batteryEntities(withMeter, true) };
+    const block: SubDeviceBattery = { power_entity_id: powerEid, site_power_entity_id: SITE_TOTAL };
+    return { name: "Span Panel Battery", type: "bess", entities: batteryEntities(withMeter, true), battery: block };
   }
 
   it("heads the tile with the named reading and keeps the battery flow as the site total row", () => {
