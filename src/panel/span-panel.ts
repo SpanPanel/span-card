@@ -94,6 +94,13 @@ interface FavoritesMonitoringBlock {
 }
 
 /** The Favorites view's Monitoring tab: one block per contributing panel's config entry, in the order the view draws them. */
+/** A contributing panel's table in the Favorites view's Monitoring tab: its config entry, its device and its heading. */
+interface FavoritesMonitoringTable {
+  entryId: string;
+  panelId: string;
+  heading: string;
+}
+
 interface FavoritesMonitoringStack {
   readonly wrapper: HTMLElement;
   readonly blocks: Map<string, FavoritesMonitoringBlock>;
@@ -507,7 +514,7 @@ export class SpanPanelElement extends LitElement {
           <div class="main-title">
             <span class="panel-selector">
               <select id="panel-select" @change=${this._onPanelChange}>
-                ${this._panels.map(p => html` <option value=${p.id} ?selected=${p.id === this._selectedPanelId}>${p.label || p.id}</option> `)}
+                ${this._panels.map(p => html` <option value=${p.id} ?selected=${p.id === this._selectedPanelId}>${p.label}</option> `)}
               </select>
             </span>
             <div class="panel-tabs" @click=${this._onTabClick}>${unsafeHTML(buildTabBarHTML(this._buildTabList(), this._activeTab, "text"))}</div>
@@ -1333,7 +1340,7 @@ export class SpanPanelElement extends LitElement {
       .map(
         info => `
       <div class="favorites-panel-card">
-        <div class="favorites-panel-card-title">${escapeHtml(info.panelName || info.topology.device_name || "")}</div>
+        <div class="favorites-panel-card-title">${escapeHtml(info.panelName)}</div>
         ${noteFor(info.panelDeviceId)}
         ${buildPanelStatsHTML(info.topology, config, info.panelDeviceId)}
       </div>
@@ -1643,12 +1650,7 @@ export class SpanPanelElement extends LitElement {
     // section per contributing panel.
     const perPanelInfoMap = new Map<string, FavoritesPanelInfo>();
     for (const p of build.perPanelStats) {
-      const realPanel = realPanels.find(r => r.id === p.panelDeviceId);
-      perPanelInfoMap.set(p.panelDeviceId, {
-        panelName: p.panelName,
-        topology: p.topology,
-        configEntryId: realPanel?.config_entry_id ?? null,
-      });
+      perPanelInfoMap.set(p.panelDeviceId, { panelName: p.panelName, topology: p.topology, configEntryId: p.configEntryId });
     }
     this._listDashCtrl.setFavoritesPerPanelInfo(perPanelInfoMap);
 
@@ -1687,7 +1689,11 @@ export class SpanPanelElement extends LitElement {
       for (const info of perPanelInfoMap.values()) {
         if (info.configEntryId) topologies.set(info.configEntryId, info.topology);
       }
-      await this._renderFavoritesMonitoring(container, build.entryIds, realPanels, shownStack, topologies);
+      // Each contributing panel's table, under the panel's name, by its config entry.
+      const tables = build.perPanelStats.flatMap(p =>
+        p.configEntryId === null ? [] : [{ entryId: p.configEntryId, panelId: p.panelDeviceId, heading: p.panelName }]
+      );
+      await this._renderFavoritesMonitoring(container, tables, shownStack, topologies);
       return;
     }
 
@@ -1741,13 +1747,14 @@ export class SpanPanelElement extends LitElement {
    * view keeps its block, and its tab draws over its table in place, keeping
    * focus and what is typed across it, as a panel's own Monitoring tab does. A
    * panel that left the view goes with its tab; one that joined it is added in
-   * its place. `topologies` holds each panel's topology by its config entry,
-   * which its table's rows take their labels from.
+   * its place. `tables` names each contributing panel's table, in the view's
+   * order: the panel's config entry, its device and the heading it is shown
+   * under. `topologies` holds each panel's topology by its config entry, which
+   * its table's rows take their labels from.
    */
   private async _renderFavoritesMonitoring(
     container: HTMLElement,
-    entryIds: string[],
-    realPanels: PanelDevice[],
+    tables: readonly FavoritesMonitoringTable[],
     shown: FavoritesMonitoringStack | null,
     topologies: ReadonlyMap<string, PanelTopology>
   ): Promise<void> {
@@ -1761,33 +1768,25 @@ export class SpanPanelElement extends LitElement {
     // The stack is the instance's before any tab draws, so `_renderTab` and a detach stop every tab in it.
     this._favoritesMonitoring = stack;
 
-    const panelsByEntry = new Map<string, PanelDevice>();
-    for (const panel of realPanels) {
-      const eid = panel.config_entry_id;
-      if (eid) panelsByEntry.set(eid, panel);
-    }
-
     for (const [entryId, gone] of stack.blocks) {
-      if (entryIds.includes(entryId)) continue;
+      if (tables.some(table => table.entryId === entryId)) continue;
       gone.tab.stop();
       gone.block.remove();
       stack.blocks.delete(entryId);
     }
 
-    for (const [index, entryId] of entryIds.entries()) {
+    for (const [index, { entryId, panelId, heading }] of tables.entries()) {
       // The frontend discarded the dashboard while the stack was drawn: no more tables are read or drawn for it.
       if (!this.isConnected) return;
       if (this._favoritesMonitoring !== stack) return;
-      const panel = panelsByEntry.get(entryId);
-      const name = panel?.label || entryId;
       const block = stack.blocks.get(entryId) ?? this._newFavoritesMonitoringBlock();
       stack.blocks.set(entryId, block);
-      if (block.heading.textContent !== name) block.heading.textContent = name;
+      if (block.heading.textContent !== heading) block.heading.textContent = heading;
       // A block already in its place stays there: moving it would take focus from a field in it.
       const at = stack.wrapper.children.item(index);
       if (at !== block.block) stack.wrapper.insertBefore(block.block, at);
       try {
-        if ((await block.tab.render(block.body, hass, entryId, topologies.get(entryId) ?? null)) === AWAITING_LOAD) this._showBlockWait(block, panel);
+        if ((await block.tab.render(block.body, hass, entryId, topologies.get(entryId) ?? null)) === AWAITING_LOAD) this._showBlockWait(block, panelId);
       } catch (err) {
         console.warn("SPAN Panel: favorites monitoring render failed", entryId, err);
         const errEl = document.createElement("p");
@@ -1799,15 +1798,15 @@ export class SpanPanelElement extends LitElement {
   }
 
   /**
-   * The integration refused the status of `panel`, a block's, until its entry
-   * loads: the block's tab is left, and the block says what the wait for the
-   * entry says, which its load ends by drawing the view again (`_onEntryLoaded`).
-   * A panel a device registry update took out of the list while the stack was
-   * drawn, as its entry was removed, has nothing to wait for.
+   * The integration refused the status of panel `panelId`, a block's, until its
+   * entry loads: the block's tab is left, and the block says what the wait for
+   * the entry says, which its load ends by drawing the view again
+   * (`_onEntryLoaded`). A panel a device registry update took out of the list
+   * while the stack was drawn, as its entry was removed, has nothing to wait for.
    */
-  private _showBlockWait(block: FavoritesMonitoringBlock, panel: PanelDevice | undefined): void {
+  private _showBlockWait(block: FavoritesMonitoringBlock, panelId: string): void {
     block.tab.stop();
-    if (panel && this._panels.some(p => p.id === panel.id)) this._showPanelWait(block.body, [panel.id]);
+    if (this._panels.some(p => p.id === panelId)) this._showPanelWait(block.body, [panelId]);
     else block.body.replaceChildren();
   }
 

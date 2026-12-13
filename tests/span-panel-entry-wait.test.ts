@@ -842,6 +842,8 @@ describe("the sidebar dashboard's Favorites view, while a panel with favorites h
     const blocks = (): HTMLElement[] => [...tabContent(panel).querySelectorAll<HTMLElement>(".favorites-monitoring-block")];
 
     await vi.waitFor(() => expect(blocks()).toHaveLength(2));
+    // Each block is headed by its panel's label.
+    expect(blocks().map(block => block.querySelector("h2")?.textContent)).toEqual([PANEL.name, SECOND_PANEL.name_by_user]);
     await vi.waitFor(() => expect(blocks()[0]!.querySelector('[role="status"]')?.textContent?.trim()).toBe(WAITING));
     expect(blocks()[1]!.querySelector(".circuit-toggle")).not.toBeNull();
     expect(errorsAdded()).toEqual([]);

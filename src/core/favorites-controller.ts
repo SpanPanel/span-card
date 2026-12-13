@@ -16,7 +16,10 @@ export function buildCompositeId(panelDeviceId: string, circuitUuid: string): st
 
 export interface FavoritesPanelStatsInfo {
   panelDeviceId: string;
+  /** The panel's label (`panelLabel`), which the integration never leaves blank. */
   panelName: string;
+  /** The config entry that owns the panel. */
+  configEntryId: string | null;
   topology: PanelTopology;
 }
 
@@ -99,8 +102,8 @@ export class FavoritesController {
       const configEntryId = panel.config_entry_id ?? null;
       if (configEntryId) entryIds.add(configEntryId);
 
-      const panelName = panel.label || topology.device_name || "";
-      perPanelStats.push({ panelDeviceId, panelName, topology });
+      const panelName = panel.label;
+      perPanelStats.push({ panelDeviceId, panelName, configEntryId, topology });
       const entry = favorites[panelDeviceId];
       const favoriteCircuitUuids = entry?.circuits ?? [];
       const favoriteSubDeviceIds = entry?.sub_devices ?? [];

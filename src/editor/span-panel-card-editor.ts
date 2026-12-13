@@ -61,8 +61,7 @@ export class SpanPanelCardEditor extends HTMLElement {
     }
     this._panels = panels.map(d => {
       const serial = (d.identifiers ?? []).find(p => p[0] === INTEGRATION_DOMAIN)?.[1] ?? "";
-      const name = d.label || t("editor.panel_label");
-      return { device_id: d.id, label: `${name} (${serial})` };
+      return { device_id: d.id, label: `${d.label} (${serial})` };
     });
     this._buildEditor();
   }

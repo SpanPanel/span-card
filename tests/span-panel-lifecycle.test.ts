@@ -679,6 +679,7 @@ describe("span-panel subscriptions", () => {
         perPanelStats: resolved.map(n => ({
           panelDeviceId: `panel-${n}`,
           panelName: `Panel ${n}`,
+          configEntryId: `entry-${n}`,
           topology: { circuits: {}, panel_entities: { panel_status: statusOf(`panel-${n}`) } } as unknown as PanelTopology,
         })),
       } as unknown as Awaited<ReturnType<FavoritesController["build"]>>);
@@ -716,6 +717,7 @@ describe("span-panel subscriptions", () => {
         perPanelStats: [1, 2].map(n => ({
           panelDeviceId: `panel-${n}`,
           panelName: `Panel ${n}`,
+          configEntryId: `entry-${n}`,
           topology: {
             circuits: { [`c${n}`]: { name: `Circuit ${n}`, device_id: `circuit-device-${n}-c${n}`, tabs: [1], entities: {} } },
             panel_entities: { panel_status: statusOf(`panel-${n}`) },

@@ -131,6 +131,7 @@ describe("FavoritesController.build", () => {
 
     expect(result.topology.circuits[buildCompositeId("panel-1", "uuid-a")]!.name).toBe("Workshop Panel · Garage");
     expect(result.perPanelStats.map(stats => stats.panelName)).toEqual(["Workshop Panel", "Span Panel 2"]);
+    expect(result.perPanelStats.map(stats => stats.configEntryId)).toEqual(["entry-1", "entry-2"]);
   });
 
   it("hands every panel's discovery one source of entry titles, which lists them once", async () => {
