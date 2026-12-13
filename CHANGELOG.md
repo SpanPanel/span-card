@@ -3,6 +3,13 @@
 **This card is no longer distributed through HACS:** SPAN Panel 2.0.5 and later ships it, 0.8.8 is the last release HACS can install, and
 [Installation](README.md#installation) says how to remove a HACS copy.
 
+## 0.13.0
+
+### Changed
+
+- **The Battery tile shows the battery's own power with the panel's battery flow in a Site total row beneath it, as the Solar tile does, or the panel's battery
+  flow captioned Site total where the battery reports no power of its own.**
+
 ## 0.12.1
 
 ### Fixed
