@@ -105,9 +105,9 @@ its output is included in the site total.
 
 ### Battery Tile
 
-The Battery tile shows the battery's own power, from its meter, with the panel's battery flow in a **Site total** row beneath it, as the Solar tile does. Where
-the battery reports no power of its own, its headline is the panel's battery flow, captioned **Site total**. The editor's Battery section offers the sensors the
-tile does not already show, such as Nameplate Capacity.
+The Battery tile shows the battery's own power, from its meter or, where it has none, from the circuit that feeds it, with the panel's battery flow in a **Site
+total** row beneath it, as the Solar tile does. Where the integration names neither, the headline is the panel's battery flow, captioned **Site total**. The
+editor's Battery section offers the sensors the tile does not already show, such as Nameplate Capacity.
 
 ### Copying a Tandem's Ratings from the SPAN App
 
