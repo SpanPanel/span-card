@@ -209,6 +209,16 @@ describe("panelLabel", () => {
     expect(panelLabel({ ...DEVICE, name_by_user: "  " }, " Workshop Panel ")).toBe("Workshop Panel");
   });
 
+  // Renaming an entry to nothing leaves its title empty.
+  it("is the device's name where the entry's title was emptied, or is only space", () => {
+    expect(panelLabel(DEVICE, "")).toBe("Span Panel 2");
+    expect(panelLabel({ ...DEVICE, name_by_user: "" }, "   ")).toBe("Span Panel 2");
+  });
+
+  it("is empty where every name is empty or only space", () => {
+    expect(panelLabel({ id: "d", name: "  ", name_by_user: " " }, "  ")).toBe("");
+  });
+
   it("is empty for a device and an entry with no name at all", () => {
     expect(panelLabel({ id: "d", name: null }, undefined)).toBe("");
   });

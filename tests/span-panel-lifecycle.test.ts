@@ -227,6 +227,21 @@ describe("span-panel subscriptions", () => {
     expect(panel.shadowRoot!.querySelector<HTMLSelectElement>("#panel-select")!.value).toBe("panel-1");
   });
 
+  it("re-labels a panel by its device's name when its entry's title is emptied, with no reload", async () => {
+    devices = [device(1), device(2)];
+    entryTitles = { "entry-1": "Workshop Panel" };
+    const connection = new FakeConnection();
+    const panel = await mount(connection, () => expect(watch).toHaveBeenCalledWith(statusOf("panel-1")));
+    connection.emit(ENTRY_RELOADS, loaded(1));
+    await flush();
+    expect(panelLabels(panel)).toEqual(["Workshop Panel", "Panel 2"]);
+
+    entryTitles = { "entry-1": "" };
+    connection.emit(ENTRY_RELOADS, [{ type: "updated", entry: { entry_id: "entry-1", domain: "span_panel", state: "loaded", disabled_by: null, title: "" } }]);
+
+    await vi.waitFor(() => expect(panelLabels(panel)).toEqual(["Panel 1", "Panel 2"]));
+  });
+
   it("the sidebar never selects a circuit device as the default panel", async () => {
     // The circuit devices sort ahead of their panel, where the default is taken from.
     devices = [circuitDevice(1, "a"), circuitDevice(1, "b"), device(1)];
