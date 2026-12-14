@@ -974,7 +974,7 @@ describe("the sidebar dashboard", () => {
       topology: { circuits: {}, sub_devices: {}, _favoriteRefs: {} },
       entryIds: ["entry-1"],
       awaitingPanelIds: [],
-      perPanelStats: [{ panelDeviceId: "panel-1", panelName: "Panel 1", topology: rendered }],
+      perPanelStats: [{ panelDeviceId: "panel-1", panelName: "Panel 1", configEntryId: "entry-1", topology: rendered }],
     } as unknown as Awaited<ReturnType<FavoritesController["build"]>>);
     const refreshList = vi.spyOn(DashboardController.prototype, "refreshCircuitSidePanel").mockResolvedValue(undefined);
     const connection = new FakeConnection();

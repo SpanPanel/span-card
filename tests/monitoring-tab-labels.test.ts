@@ -80,6 +80,7 @@ function install(): Install {
         return DEVICES;
       case "config/area_registry/list":
       case "config/entity_registry/list":
+      case "config_entries/get":
         return [];
       default:
         break;

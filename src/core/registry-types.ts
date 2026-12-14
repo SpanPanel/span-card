@@ -103,3 +103,16 @@ export function owningPanelDevice(
 export function deviceName(d: DeviceRegistryEntry): string {
   return (d.name_by_user || d.name || "").trim();
 }
+
+/**
+ * A panel's name as the user chose it: their rename of the panel's device,
+ * else the title of the panel's config entry, else the name the integration
+ * registered the device under; "" for none. Renaming the entry, which Home
+ * Assistant offers on the integration's page, changes its title and leaves the
+ * device's name as it was, so the device's name alone misses that rename.
+ * `entryTitle` is undefined where the entry is not known. Every place the card
+ * names a panel asks here.
+ */
+export function panelLabel(device: Pick<DeviceRegistryEntry, "name" | "name_by_user">, entryTitle: string | undefined): string {
+  return device.name_by_user?.trim() || entryTitle?.trim() || device.name?.trim() || "";
+}

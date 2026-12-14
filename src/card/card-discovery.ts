@@ -7,14 +7,27 @@ import type { ConfigEntrySummary } from "../core/entry-reload.js";
 import { RetryManager } from "../core/retry-manager.js";
 import { isPositiveInteger, measuresOutsidePanel, positionRange } from "../helpers/layout.js";
 import { t } from "../i18n.js";
-import { fetchSpanEntryIds } from "../core/panel-devices.js";
-import { deviceName } from "../core/registry-types.js";
+import { fetchSpanEntryIds, sharedEntryTitles } from "../core/panel-devices.js";
+import type { EntryTitlesSource } from "../core/panel-devices.js";
+import { deviceName, panelLabel } from "../core/registry-types.js";
 import type { DeviceRegistryEntry } from "../core/registry-types.js";
 import type { HomeAssistant, PanelTopology, DiscoveryResult, Circuit } from "../types.js";
 
 // ── Primary discovery via custom WebSocket API ───────────────────────────────
 
-export async function discoverTopology(hass: HomeAssistant, deviceId: string, retry?: RetryManager | null): Promise<DiscoveryResult> {
+/**
+ * Panel `deviceId`'s topology, with the panel and each circuit labelled as Home
+ * Assistant names them (`labelPanel`, `labelCircuitsByDevice`) and each circuit
+ * in its area. `entryTitles` is where the integration's entry titles come from:
+ * a caller discovering several panels at once hands each the one source, so the
+ * titles are fetched once; by default this discovery fetches them itself.
+ */
+export async function discoverTopology(
+  hass: HomeAssistant,
+  deviceId: string,
+  retry?: RetryManager | null,
+  entryTitles: EntryTitlesSource = sharedEntryTitles(hass, retry)
+): Promise<DiscoveryResult> {
   const topologyMsg = { type: `${INTEGRATION_DOMAIN}/panel_topology`, device_id: deviceId };
   const topology = retry ? await retry.callWS<PanelTopology>(hass, topologyMsg, { errorId: "fetch:topology" }) : await hass.callWS<PanelTopology>(topologyMsg);
 
@@ -25,14 +38,33 @@ export async function discoverTopology(hass: HomeAssistant, deviceId: string, re
   }
 
   const devicesMsg = { type: "config/device_registry/list" };
-  const devices = retry
-    ? await retry.callWS<DeviceRegistryEntry[]>(hass, devicesMsg, { errorId: "fetch:topology" })
-    : await hass.callWS<DeviceRegistryEntry[]>(devicesMsg);
+  const [devices, titles] = await Promise.all([
+    retry ? retry.callWS<DeviceRegistryEntry[]>(hass, devicesMsg, { errorId: "fetch:topology" }) : hass.callWS<DeviceRegistryEntry[]>(devicesMsg),
+    entryTitles(),
+  ]);
 
+  labelPanel(topology, devices, titles);
   labelCircuitsByDevice(topology.circuits, devices);
   await resolveAndAssignAreas(hass, topology);
 
   return { topology, panelSize };
+}
+
+/**
+ * Name the panel as the user named it (`panelLabel`), the title of its config
+ * entry included: the integration's `device_name` is its device's name alone.
+ * The panel's device is its current one, `panel_device_id`, which differs from
+ * the id asked for where the card holds one from before Home Assistant 2026.8.
+ * Where the device list does not hold it, the integration's name stands. The
+ * integration never leaves a panel's device without a name, so the label is
+ * never blank.
+ */
+function labelPanel(topology: PanelTopology, devices: DeviceRegistryEntry[], entryTitles: Map<string, string>): void {
+  const deviceId = topology.panel_device_id ?? topology.device_id;
+  const device = deviceId === undefined ? undefined : devices.find(d => d.id === deviceId);
+  if (!device) return;
+  const entryId = topology.config_entry_id ?? device.config_entry_id;
+  topology.device_name = panelLabel(device, entryId === undefined ? undefined : entryTitles.get(entryId));
 }
 
 /**

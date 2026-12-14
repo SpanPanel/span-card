@@ -270,8 +270,13 @@ export interface SharedMeterGroup {
   monitoring_rating_user_set?: boolean;
 }
 
-/** A SPAN panel's device registry entry, or the sidebar's stand-in for one: its Favorites choice. */
-export type PanelDevice = DeviceRegistryEntry;
+/**
+ * A SPAN panel's device registry entry, or the sidebar's stand-in for one: its
+ * Favorites choice. `label` is the name the views show for it (`panelLabel`).
+ */
+export interface PanelDevice extends DeviceRegistryEntry {
+  label: string;
+}
 
 /** A panel's topology as `discoverTopology` reads it from `panel_topology`, and the panel's size in breaker spaces. */
 export interface DiscoveryResult {

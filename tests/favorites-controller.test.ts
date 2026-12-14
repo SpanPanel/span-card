@@ -16,12 +16,14 @@ const mockDiscover = vi.mocked(discoverTopology);
 
 const hass = { states: {} } as unknown as HomeAssistant;
 
-function makePanel(id: string, name: string, entryId: string): PanelDevice {
+/** A panel as the dashboard lists it, labelled as `discoverPanelDevices` labels it: by its device's name unless `label` says otherwise. */
+function makePanel(id: string, name: string, entryId: string, label = name): PanelDevice {
   return {
     id,
     name,
     name_by_user: undefined,
     config_entry_id: entryId,
+    label,
   } as unknown as PanelDevice;
 }
 
@@ -113,6 +115,45 @@ describe("FavoritesController.build", () => {
     expect(result.perPanelStats).toHaveLength(2);
   });
 
+  it("prefixes names, and names each panel's stats, by the panel's label, its entry's title where the user renamed the entry", async () => {
+    const panel1 = makePanel("panel-1", "Span Panel", "entry-1", "Workshop Panel");
+    const panel2 = makePanel("panel-2", "Span Panel 2", "entry-2");
+    mockDiscover.mockImplementation((_hass, deviceId) => {
+      if (deviceId === "panel-1") return Promise.resolve({ topology: makeTopology({ "uuid-a": { name: "Garage" } }), panelSize: 32 });
+      return Promise.resolve({ topology: makeTopology({ "uuid-b": { name: "Kitchen" } }), panelSize: 32 });
+    });
+    const favorites = {
+      "panel-1": { circuits: ["uuid-a"], sub_devices: [] },
+      "panel-2": { circuits: ["uuid-b"], sub_devices: [] },
+    };
+
+    const result = await controller.build(hass, favorites, [panel1, panel2], store);
+
+    expect(result.topology.circuits[buildCompositeId("panel-1", "uuid-a")]!.name).toBe("Workshop Panel · Garage");
+    expect(result.perPanelStats.map(stats => stats.panelName)).toEqual(["Workshop Panel", "Span Panel 2"]);
+    expect(result.perPanelStats.map(stats => stats.configEntryId)).toEqual(["entry-1", "entry-2"]);
+  });
+
+  it("hands every panel's discovery one source of entry titles, which lists them once", async () => {
+    const callWS = vi.fn(async () => [{ entry_id: "entry-1", domain: "span_panel", title: "Workshop Panel" }]);
+    const listing = { ...hass, callWS } as unknown as HomeAssistant;
+    mockDiscover.mockImplementation(async (_hass, _deviceId, _retry, entryTitles) => {
+      await entryTitles?.();
+      return { topology: makeTopology({ "uuid-a": { name: "Garage" }, "uuid-b": { name: "Kitchen" } }), panelSize: 32 };
+    });
+    const favorites = {
+      "panel-1": { circuits: ["uuid-a"], sub_devices: [] },
+      "panel-2": { circuits: ["uuid-b"], sub_devices: [] },
+    };
+
+    await controller.build(listing, favorites, [makePanel("panel-1", "Span Panel", "entry-1"), makePanel("panel-2", "Span Panel 2", "entry-2")], store);
+
+    expect(mockDiscover).toHaveBeenCalledTimes(2);
+    expect(mockDiscover.mock.calls[0]![3]).toBe(mockDiscover.mock.calls[1]![3]);
+    expect(callWS).toHaveBeenCalledTimes(1);
+    expect(callWS).toHaveBeenCalledWith({ type: "config_entries/get", domain: "span_panel" });
+  });
+
   it("panel missing from panels list → its favorites are dropped", async () => {
     const panel = makePanel("panel-1", "Home Panel", "entry-1");
     // "panel-2" is NOT in the panels array
@@ -130,7 +171,7 @@ describe("FavoritesController.build", () => {
     expect(Object.keys(result.topology.circuits)).toHaveLength(1);
     expect(result.topology.circuits[buildCompositeId("panel-1", "uuid-a")]).toBeDefined();
     expect(mockDiscover).toHaveBeenCalledTimes(1);
-    expect(mockDiscover).toHaveBeenCalledWith(hass, "panel-1", expect.any(RetryManager));
+    expect(mockDiscover).toHaveBeenCalledWith(hass, "panel-1", expect.any(RetryManager), expect.any(Function));
   });
 
   it("discoverTopology rejection for one panel → that panel dropped, others still merge", async () => {

@@ -82,10 +82,10 @@ const SPAN_ENTRIES = [
   { entry_id: "entry-2", domain: "span_panel" },
 ];
 
-function hassWith(topology: PanelTopology, devices: object[] = [PANEL_DEVICE]): HomeAssistant {
+function hassWith(topology: PanelTopology, devices: object[] = [PANEL_DEVICE], entries: object[] = SPAN_ENTRIES): HomeAssistant {
   const callWS = async (msg: Record<string, unknown>): Promise<unknown> => {
     if (msg.type === "config/device_registry/list") return devices;
-    if (msg.type === "config_entries/get" && msg.domain === "span_panel") return SPAN_ENTRIES;
+    if (msg.type === "config_entries/get" && msg.domain === "span_panel") return entries;
     if (msg.type === "span_panel/panel_topology") return topology;
     throw new Error(`unexpected ${String(msg.type)}`);
   };
@@ -179,6 +179,30 @@ describe("the card editor's panel picker", () => {
     const editor = await openEditor([helperCopy, PANEL_DEVICE]);
 
     expect(panelChoices(editor)).toEqual([[PANEL_DEVICE_ID, "Span Panel (sp3-test-001)"]]);
+  });
+
+  it("names a panel by its entry's title where the user renamed the entry and not the device, and by the user's rename of the device first", async () => {
+    const secondPanel = {
+      ...PANEL_DEVICE,
+      id: "panel-device-2",
+      name_by_user: "Garage Panel",
+      config_entry_id: "entry-2",
+      identifiers: [["span_panel", "sp3-test-002"]],
+    };
+    const editor = document.createElement(TAG) as SpanPanelCardEditor;
+    editor.setConfig({ device_id: PANEL_DEVICE_ID } as CardConfig);
+    const titled = [
+      { entry_id: "entry-1", domain: "span_panel", title: "Workshop Panel" },
+      { entry_id: "entry-2", domain: "span_panel", title: "Span Panel 2" },
+    ];
+    editor.hass = hassWith({ circuits: {}, sub_devices: SUB_DEVICES } as unknown as PanelTopology, [PANEL_DEVICE, secondPanel], titled);
+
+    await vi.waitFor(() =>
+      expect(panelChoices(editor)).toEqual([
+        [PANEL_DEVICE_ID, "Workshop Panel (sp3-test-001)"],
+        ["panel-device-2", "Garage Panel (sp3-test-002)"],
+      ])
+    );
   });
 });
 

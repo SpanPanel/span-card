@@ -1,6 +1,7 @@
 // src/core/favorites-controller.ts
 import { discoverTopology } from "../card/card-discovery.js";
 import { isRefusedUntilEntryLoads } from "./entry-load.js";
+import { sharedEntryTitles } from "./panel-devices.js";
 import { RetryManager } from "./retry-manager.js";
 import { controlAccess } from "./control-access.js";
 import type { ErrorStore } from "./error-store.js";
@@ -15,7 +16,10 @@ export function buildCompositeId(panelDeviceId: string, circuitUuid: string): st
 
 export interface FavoritesPanelStatsInfo {
   panelDeviceId: string;
+  /** The panel's label (`panelLabel`), which the integration never leaves blank. */
   panelName: string;
+  /** The config entry that owns the panel. */
+  configEntryId: string | null;
   topology: PanelTopology;
 }
 
@@ -54,6 +58,8 @@ export class FavoritesController {
     for (const p of panels) panelsById.set(p.id, p);
 
     const retry = new RetryManager(errorStore, { passThrough: isRefusedUntilEntryLoads });
+    // Every panel's discovery names its panel from the one list of entry titles.
+    const entryTitles = sharedEntryTitles(hass, retry);
 
     const fetches: Promise<{
       panelDeviceId: string;
@@ -69,7 +75,7 @@ export class FavoritesController {
       fetches.push(
         (async () => {
           try {
-            const result = await discoverTopology(hass, panelDeviceId, retry);
+            const result = await discoverTopology(hass, panelDeviceId, retry, entryTitles);
             return { panelDeviceId, panel, topology: result.topology, pending: false };
           } catch (err) {
             if (isRefusedUntilEntryLoads(err)) return { panelDeviceId, panel, topology: null, pending: true };
@@ -96,8 +102,8 @@ export class FavoritesController {
       const configEntryId = panel.config_entry_id ?? null;
       if (configEntryId) entryIds.add(configEntryId);
 
-      const panelLabel = panel.name_by_user ?? panel.name ?? topology.device_name ?? "";
-      perPanelStats.push({ panelDeviceId, panelName: panelLabel, topology });
+      const panelName = panel.label;
+      perPanelStats.push({ panelDeviceId, panelName, configEntryId, topology });
       const entry = favorites[panelDeviceId];
       const favoriteCircuitUuids = entry?.circuits ?? [];
       const favoriteSubDeviceIds = entry?.sub_devices ?? [];
@@ -106,7 +112,7 @@ export class FavoritesController {
         const circuit = topology.circuits?.[uuid];
         if (!circuit) continue;
         const compositeId = buildCompositeId(panelDeviceId, uuid);
-        const name = includePanelPrefix && panelLabel ? `${panelLabel} \u00b7 ${circuit.name}` : circuit.name;
+        const name = includePanelPrefix && panelName ? `${panelName} \u00b7 ${circuit.name}` : circuit.name;
         // A group key is one panel's circuit id, so it is made composite as the circuit's own is: two panels'
         // groups then never draw as one, and the group's ratings, which the integration computes, come along.
         const groupKey = circuit.shared_meter_group;
@@ -130,7 +136,7 @@ export class FavoritesController {
         const sub = topology.sub_devices?.[subDevId];
         if (!sub) continue;
         const compositeId = buildCompositeId(panelDeviceId, subDevId);
-        const name = includePanelPrefix && panelLabel && sub.name ? `${panelLabel} \u00b7 ${sub.name}` : (sub.name ?? subDevId);
+        const name = includePanelPrefix && panelName && sub.name ? `${panelName} \u00b7 ${sub.name}` : (sub.name ?? subDevId);
         mergedSubDevices[compositeId] = { ...sub, name };
         refs[compositeId] = {
           panelDeviceId,

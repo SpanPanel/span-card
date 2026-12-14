@@ -23,6 +23,21 @@ describe("discoverPanelDevices", () => {
     const hass = hassWithRegistries([OTHER_DEVICE, PANEL_TWIN, CIRCUIT_DEVICE, SECOND_PANEL, BATTERY_DEVICE, PANEL]);
     expect((await discoverPanelDevices(hass)).map(device => device.id)).toEqual([SECOND_PANEL.id, PANEL.id]);
   });
+
+  it("labels each panel by the title of its entry where the user renamed the entry and not the device", async () => {
+    const hass = hassWithRegistries([PANEL], [], undefined, { [SPAN_ENTRY]: "Workshop Panel" });
+    expect((await discoverPanelDevices(hass)).map(panel => panel.label)).toEqual(["Workshop Panel"]);
+  });
+
+  it("labels a panel whose device the user renamed by that name, whatever its entry's title", async () => {
+    const hass = hassWithRegistries([SECOND_PANEL], [], undefined, { [SECOND_SPAN_ENTRY]: "Workshop Panel" });
+    expect((await discoverPanelDevices(hass)).map(panel => panel.label)).toEqual([SECOND_PANEL.name_by_user]);
+  });
+
+  it("labels a panel by its device's name where its entry has no title", async () => {
+    const hass = hassWithRegistries([PANEL]);
+    expect((await discoverPanelDevices(hass)).map(panel => panel.label)).toEqual([PANEL.name]);
+  });
 });
 
 describe("spanEntryIdsOf", () => {

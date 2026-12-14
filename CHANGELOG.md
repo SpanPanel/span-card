@@ -10,6 +10,10 @@
 - **The Battery tile shows the battery's own power with the panel's battery flow in a Site total row beneath it, as the Solar tile does, or the panel's battery
   flow captioned Site total where the battery reports no power of its own.**
 
+### Fixed
+
+- **The dashboard, the SPAN Panel card and its editor name each panel as you named it, and the dashboard and card show a rename without a reload.**
+
 ## 0.12.1
 
 ### Fixed
