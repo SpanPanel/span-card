@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 24 or later, the major version Home Assistant's frontend builds with
 - npm
 
 ## Setup

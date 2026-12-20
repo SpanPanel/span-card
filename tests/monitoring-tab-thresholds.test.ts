@@ -869,24 +869,21 @@ describe("a field's border, as Chromium reads it", () => {
   // gives a borderColor of "" until the colour is set on its own. happy-dom reads the colour.
   let undo: () => void = () => {};
   beforeEach(() => {
-    const style = document.createElement("input").style;
-    let owner: object | null = style;
-    let descriptor: PropertyDescriptor | undefined;
-    while (owner && !(descriptor = Object.getOwnPropertyDescriptor(owner, "borderColor"))) owner = Object.getPrototypeOf(owner);
-    const original = descriptor!;
+    // happy-dom answers a property its declaration does not define from `getPropertyValue`, so one defined here comes first.
+    const declaration = Object.getPrototypeOf(document.createElement("input").style) as CSSStyleDeclaration;
     const setOwn = new WeakSet<object>();
-    Object.defineProperty(owner!, "borderColor", {
-      ...original,
+    Object.defineProperty(declaration, "borderColor", {
+      configurable: true,
       get(this: CSSStyleDeclaration) {
-        const value = original.get!.call(this) as string;
+        const value = this.getPropertyValue("border-color");
         return !setOwn.has(this) && value.includes("var(") ? "" : value;
       },
       set(this: CSSStyleDeclaration, value: string) {
         setOwn.add(this);
-        original.set!.call(this, value);
+        this.setProperty("border-color", value);
       },
     });
-    undo = () => Object.defineProperty(owner!, "borderColor", original);
+    undo = () => Reflect.deleteProperty(declaration, "borderColor");
   });
   afterEach(() => undo());
 
